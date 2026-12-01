@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jarvis</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Rajdhani:wght@500;600;700&display=swap">
+<style>
+:root{--o:#ff8a1f;--line:#3f5ac0;--dim:#a9bcf2;--text:#f0f4ff;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background-color:#1c2a70;background-image:linear-gradient(#ffffff0d 1px,transparent 1px),linear-gradient(90deg,#ffffff0d 1px,transparent 1px);background-size:32px 32px;color:var(--text);font:500 17px/1.4 Rajdhani,"Segoe UI",system-ui,sans-serif;min-height:100vh}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(#0000 0 2px,#0b145026 2px 3px);z-index:20}
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:#141f5ccc;position:sticky;top:env(safe-area-inset-top,0px);z-index:10}
+header b{color:var(--o);letter-spacing:.3em;font-family:Orbitron,sans-serif}
+.ib{background:none;border:1px solid var(--line);color:var(--o);width:42px;height:38px;font:inherit;font-size:20px;cursor:pointer}
+#menu{position:absolute;right:10px;top:48px;background:#141f5c;border:1px solid var(--o);display:none;flex-direction:column;min-width:170px;z-index:11}
+#menu.open{display:flex}
+#menu button{background:none;border:0;border-bottom:1px solid var(--line);color:var(--text);font:inherit;text-align:left;padding:11px 14px;cursor:pointer}
+#menu button:hover,#menu button.on{color:var(--o)}
+.pg{display:none;max-width:1200px;margin:0 auto;padding:14px}
+.pg.on{display:block}
+
+/* Layout Start: Wochenplan + To-Do | Jarvis | Monatsplan */
+#home.on{display:flex;flex-direction:column;gap:14px}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+@media(min-width:900px){
+  #home.on{display:grid;grid-template-columns:1fr 1.2fr 1fr;grid-template-areas:"woche jarvis monat";align-items:start}
+  #sj{grid-area:jarvis} #colw{grid-area:woche} #sl{grid-area:monat}
+}
+
+.card{background:#182469e6;border:1px solid var(--line);padding:14px;position:relative;min-width:0;clip-path:polygon(0 12px,12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%)}
+.card::before{content:"";position:absolute;left:0;top:0;width:26px;height:26px;border-left:2px solid var(--o);border-top:2px solid var(--o)}
+h2{margin:0 0 10px;font-size:14px;font-weight:700;color:var(--o);letter-spacing:.18em;text-transform:uppercase;font-family:Orbitron,sans-serif}
+h2::before{content:"// "}
+#sj{display:flex;flex-direction:column;align-items:center;gap:10px;background:none;border:0;clip-path:none}
+#sj::before{display:none}
+canvas{width:min(78vw,280px);height:min(78vw,280px)}
+#today-header{font-size:20px;font-weight:700;color:var(--o);font-family:Orbitron,sans-serif;text-align:center;margin-bottom:4px}
+#status{color:var(--dim);text-align:center;min-height:1.4em;font-size:15px}
+#log{width:100%;max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:5px}
+.m{padding:6px 10px;border-left:2px solid var(--line);overflow-wrap:anywhere}
+.m.me{color:var(--dim)}.m.me::before{content:"> "}.m.ai{border-color:var(--o)}.m a{color:var(--o)}
+form,.fr{display:flex;gap:8px;width:100%;margin-top:6px}
+.fr.wrap{flex-wrap:wrap}
+input,select{font:inherit;background:#101a52;border:1px solid var(--line);color:var(--text);padding:8px 10px;min-width:0;flex:1;border-radius:0}
+input[type=color]{padding:2px;height:40px}
+.go{background:var(--o);color:#0d1650;border:0;padding:8px 12px;font:inherit;font-weight:700;cursor:pointer;flex:0 0 auto}
+.sec{background:none;border:1px solid var(--line);color:var(--text);padding:8px 12px;font:inherit;cursor:pointer}
+ul{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:5px}
+li{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:5px 8px;border:1px solid var(--line);overflow-wrap:anywhere}
+li.ed{flex-wrap:wrap}
+li .tx{flex:1;min-width:0}
+li.dn .tx{text-decoration:line-through;color:var(--dim)}
+li input[type=checkbox]{flex:0 0 auto;width:20px;height:20px;padding:0;accent-color:var(--o)}
+li[draggable=true]{cursor:grab}
+.x{background:none;border:0;color:var(--dim);cursor:pointer;font:inherit;font-size:18px;padding:0 4px}
+.empty{color:var(--dim)}
+.wk{display:flex;flex-direction:column;gap:6px}.day{min-width:0;padding:0;border:1px solid var(--line)}
+.day.today{border-color:var(--o);box-shadow:0 0 14px #ffffff55}
+.day summary{cursor:pointer;padding:10px 12px;color:var(--o);list-style:none;font-weight:600}.day summary::-webkit-details-marker{display:none}.day summary::before{content:"▸ "}.day[open] summary::before{content:"▾ "}
+.day>ul{margin:0 10px 10px}
+.hint{color:var(--dim);font-size:14px;margin:6px 0 0}
+.grid2{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.big{font-size:clamp(34px,8vw,60px);color:var(--o);line-height:1;font-family:Orbitron,sans-serif;text-shadow:0 0 18px #ffffff88}
+.res{color:var(--o);font-size:20px;margin-top:8px;min-height:1.5em;overflow-wrap:anywhere}
+.txt{white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.4em}
+dialog{background:#141f5c;color:var(--text);border:1px solid var(--o);max-width:440px;width:92vw;max-height:88vh;overflow-y:auto;padding:16px;font:inherit}
+dialog::backdrop{background:#000c}
+.row{display:flex;flex-direction:column;gap:3px;margin-bottom:9px}.row label{color:var(--dim);font-size:14px}
+.btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+</style>
+</head>
+<body>
+<header>
+  <button class="ib" id="gear" type="button" aria-label="Einstellungen">⚙</button>
+  <b>J.A.R.V.I.S.</b>
+  <button class="ib" id="burger" type="button" aria-label="Menü" aria-expanded="false">☰</button>
+  <nav id="menu">
+    <button data-p="home" class="on">Start</button>
+    <button data-p="tools">Rechner</button>
+    <button data-p="timer">Timer</button>
+    <button data-p="info">Übersicht</button>
+    <button data-p="habits">Gewohnheiten</button>
+    <button data-p="notes">Notizen</button>
+  </nav>
+</header>
+
+<div class="pg on" id="home">
+  <section class="card" id="sj">
+    <div id="today-header">--:--</div>
+    <canvas id="cv" width="600" height="600" aria-hidden="true"></canvas>
+    <div id="status"></div>
+    <div id="log" aria-live="polite"></div>
+    <form id="f">
+      <input type="text" id="inp" placeholder="Befehl eingeben …" autocomplete="off" aria-label="Befehl eingeben">
+      <button class="sec" type="button" id="attbtn" aria-label="Kamera, Foto oder Datei" title="Kamera, Foto oder Datei">📎</button>
+      <button class="go" type="submit">Senden</button>
+    </form>
+    <div class="fr" id="attmenu" style="display:none">
+      <button class="sec" type="button" id="mcam">📷 Kamera</button>
+      <button class="sec" type="button" id="mfile">🖼 Bild / Datei hochladen</button>
+    </div>
+    <div class="hint" id="attbar" style="display:none;width:100%"></div>
+    <input type="file" id="fcam" accept="image/*" capture="environment" hidden>
+    <input type="file" id="ffile" accept="image/*,application/pdf,.pdf,.txt,.md,.csv,.json,.html,.xml,text/*" hidden>
+  </section>
+
+  <div class="col" id="colw">
+    <section class="card" id="sw">
+      <h2>Wochenplan</h2>
+      <div class="wk" id="wk"></div>
+      <form class="fr wrap" id="wkf">
+        <input type="text" id="wki" placeholder="Neuer Eintrag …" aria-label="Neuer Eintrag" style="flex:1 1 140px">
+        <select id="wkd" style="flex:0 0 110px" aria-label="Tag"></select>
+        <input type="time" id="wkt" style="flex:0 0 100px" aria-label="Uhrzeit (optional)" title="Uhrzeit (optional)">
+        <button class="go" type="submit">+</button>
+      </form>
+      <p class="hint">Haken = erledigt · ⇄ = auf anderen Tag verschieben (am PC auch per Ziehen).</p>
+    </section>
+    <section class="card" id="td">
+      <h2>To-Do-Liste</h2>
+      <ul id="ul-td"></ul>
+      <form class="fr" id="tdf">
+        <input type="text" id="tdi" placeholder="Neue Aufgabe …" aria-label="Neue Aufgabe">
+        <button class="go" type="submit">+</button>
+      </form>
+      <div class="fr"><button class="sec" id="tdclr" type="button">Erledigte entfernen</button></div>
+    </section>
+  </div>
+
+  <section class="card" id="sl">
+    <h2>Monatsplan & Countdowns</h2>
+    <ul id="ul-ev"></ul>
+    <form class="fr wrap" id="cdf">
+      <input type="text" id="cdname" placeholder="Termin / Event" aria-label="Name" style="flex:1 1 120px">
+      <input type="datetime-local" id="cdtime" aria-label="Zeitpunkt" style="flex:1 1 150px">
+      <button class="go" type="submit">+</button>
+    </form>
+    <p class="hint">✎ = Eintrag nachträglich bearbeiten.</p>
+  </section>
+</div>
+
+<div class="pg" id="tools"><div class="grid2">
+<section class="card"><h2>Rechner</h2><div class="fr"><input id="ce" type="text" inputmode="decimal" placeholder="z. B. 12,5*4+3"><button class="go" id="cb" type="button">=</button></div><div class="res" id="cr"></div></section>
+<section class="card"><h2>Prozent</h2><div class="fr"><input id="p1" type="number" step="any" placeholder="Prozent"><input id="p2" type="number" step="any" placeholder="Wert"></div><div class="res" id="pr"></div></section>
+</div></div>
+
+<div class="pg" id="timer"><section class="card" style="max-width:520px;margin:auto"><h2>Timer</h2><div class="big" id="tdisp">00:00</div><div class="fr"><input id="tmin" type="number" min="1" placeholder="Minuten"><input id="tlab" type="text" placeholder="Bezeichnung"></div><div class="fr"><button class="go" id="tgo" type="button">Start</button><button class="sec" id="tstop" type="button">Stopp</button></div></section></div>
+
+<div class="pg" id="notes"><section class="card" style="max-width:600px;margin:auto"><h2>Notizen & Gedanken</h2><ul id="ul-notes"></ul><form class="fr" id="notef"><input type="text" id="notei" placeholder="Neue Notiz..."><button class="go" type="submit">+</button></form></section></div>
+
+<div class="pg" id="info"><div class="grid2">
+  <section class="card"><h2>Zeit & Datum</h2><div class="big" id="clock">--:--</div><div id="dat"></div></section>
+  <section class="card"><h2>Lagebericht (heute)</h2><div class="txt" id="lb-text"></div><div class="fr"><button class="go" id="lb-say" type="button">Vorlesen</button></div></section>
+  <section class="card"><h2>Update des Tages</h2><div class="txt" id="upd-text">Noch nicht geladen.</div><div class="fr"><button class="go" id="upd-go" type="button">Aktualisieren</button><button class="sec" id="upd-say" type="button">Vorlesen</button></div></section>
+</div></div>
+
+<div class="pg" id="habits"><section class="card" style="max-width:520px;margin:auto">
+  <h2>Feste Gewohnheiten / Training</h2>
+  <ul id="ul-hab"></ul>
+  <form class="fr" id="habf">
+    <input type="text" id="habi" placeholder="Bezeichnung (z.B. Fußball)">
+    <select id="habday" style="flex:0 0 130px" aria-label="Wochentag">
+      <option value="">Jeden Tag</option>
+      <option value="Montag">Montag</option>
+      <option value="Dienstag">Dienstag</option>
+      <option value="Mittwoch">Mittwoch</option>
+      <option value="Donnerstag">Donnerstag</option>
+      <option value="Freitag">Freitag</option>
+      <option value="Samstag">Samstag</option>
+      <option value="Sonntag">Sonntag</option>
+    </select>
+    <button class="go" type="submit">+</button>
+  </form>
+  <p class="hint">Per Sprache: „Gewohnheit Laufen am Mittwoch“.</p>
+</section></div>
+
+<dialog id="dlg"><h2>Einstellungen</h2><div id="fields"></div><div class="btns"><button class="go" id="ok" type="button">Fertig</button></div></dialog>
+
+<script>
+(function(){
+"use strict";
+var DAYS=["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"],DL=DAYS.map(function(d){return d.toLowerCase();});
+var GBASE="https://generativelanguage.googleapis.com/v1beta/models/";
+var ACT={say:"Text sagen",lagebericht:"Lagebericht",update:"Update (Nachrichten)",ask:"Frage an Gemini",page:"Seite öffnen",timer:"Timer (Minuten)"};
+var PAGES={home:"Start",tools:"Rechner",timer:"Timer",info:"Übersicht",habits:"Gewohnheiten",notes:"Notizen"};
+var DEF={wake:"jarvis",codes:"",reply:"Ja, Chef.",name:"Capo",rate:1,color:"#ff8a1f",gmodel:"gemini-flash-latest",city:"",voice:"",pitch:1,auto:true,autoh:8,convo:45,speak:true,stopmic:true,engine:"device",gvoice:"Kore",gtts:"gemini-3.8-flash-tts",cmds:[]};
+var S={ts:0,cfg:{},week:[[],[],[],[],[],[],[]],notes:[],habits:[],todos:[],events:[],hdone:{},countdown:null,lastDay:"",lastBrief:""};
+
+try{var r0=localStorage.getItem("jarvis-v5");if(r0)S=JSON.parse(r0);}catch(e){}
+function fix(){
+  S.notes=S.notes||[];S.habits=S.habits||[];S.todos=S.todos||[];S.events=S.events||[];S.hdone=S.hdone||{};
+  if(!S.ts&&!S.habits.length){S.habits=[{name:"Fussball Training",day:"Montag"},{name:"Fussball Match",day:"Samstag"}];}
+  S.cfg=Object.assign({},DEF,S.cfg||{});
+  S.cfg.cmds=Array.isArray(S.cfg.cmds)?S.cfg.cmds:[];
+  if(/gemini-2\.[05]/.test(S.cfg.gmodel))S.cfg.gmodel=DEF.gmodel;
+  if(/gemini-2\.[05]/.test(S.cfg.gtts))S.cfg.gtts=DEF.gtts;
+  if(!S.week||S.week.length!==7)S.week=[[],[],[],[],[],[],[]];
+  S.week=S.week.map(function(d){return (d||[]).map(function(x){return typeof x==="string"?{t:x,done:false}:x;}).filter(function(x){return !x.done;}).map(function(x){x.time=x.time||"";x.id=x.id||uid();return x;});});
+  S.todos=S.todos.filter(function(x){return !x.done;});
+  S.events=S.events.filter(function(x){return !x.done;});
+  if(S.countdown){S.events.push({name:S.countdown.name,target:S.countdown.target});S.countdown=null;}
+  S.lastBrief=S.lastBrief||"";
+}
+fix();
+
+var $=function(i){return document.getElementById(i);};
+var SYNC={busy:false,again:false,timer:null,applying:false,msg:""};
+function save(){S.ts=Date.now();try{localStorage.setItem("jarvis-v5",JSON.stringify(S));}catch(e){}if(!SYNC.applying){if(ghGist())lset("jarvis-dirty","1");syncSoon();}}
+function mk(tag,txt,cls){var e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;}
+function cap(s){return s.charAt(0).toUpperCase()+s.slice(1);}
+function cleanKey(k){return String(k||"").replace(/^\s*key\s*=/i,"").replace(/[^A-Za-z0-9._\-]/g,"");}
+function gkey(){try{return cleanKey(localStorage.getItem("jarvis-gkey"));}catch(e){return "";}}
+function idleText(){return "Tippen oder „"+cap(S.cfg.wake)+"“ sagen";}
+function wk0(){var d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d.toDateString();}
+function fdt(ts){return new Date(ts).toLocaleString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});}
+function left(ts){var df=ts-Date.now();if(df<=0)return "vorbei";var d=Math.floor(df/864e5),h=Math.floor(df%864e5/36e5),m=Math.floor(df%36e5/6e4);return "noch "+(d?d+" Tg ":"")+h+" Std"+(d?"":" "+m+" Min");}
+function lcl(ts){return new Date(ts-new Date(ts).getTimezoneOffset()*6e4).toISOString().slice(0,16);}
+
+/* Tageswechsel: vergangener Tag wird geleert, alte Wochen-Haken werden entfernt */
+function checkDailyReset(){
+  var todayStr=new Date().toDateString();
+  if(S.lastDay&&S.lastDay!==todayStr){
+    var last=new Date(S.lastDay),diff=Math.round((Date.now()-last.getTime())/864e5);
+    if(isNaN(last.getTime())||diff>1){S.week=[[],[],[],[],[],[],[]];}
+    else{S.week[(last.getDay()+6)%7]=[];}
+    var k0=wk0();Object.keys(S.hdone).forEach(function(k){if(k.indexOf(k0+"|")!==0)delete S.hdone[k];});
+    S.lastDay=todayStr;save();
+  }else if(!S.lastDay){S.lastDay=todayStr;save();}
+}
+checkDailyReset();
+
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
+function p2(n){return n<10?"0"+n:""+n;}
+/* Uhrzeit nur anhängen, wenn vorhanden: "Training (18:00 Uhr)" */
+function tl(text,time){return time?text+" ("+time+" Uhr)":text;}
+/* Uhrzeit aus Text lesen: "Training 18 Uhr" / "um 18:30" */
+function extractTime(s){
+  var m=s.match(/(?:^|\s)(?:um\s+|ab\s+|gegen\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*uhr(?:\s+(\d{2}))?(?=\s|$)/i)||s.match(/(?:^|\s)(?:um\s+|ab\s+)?(\d{1,2}):(\d{2})(?=\s|$)/i);
+  if(!m)return {time:"",text:s};
+  var hh=+m[1],mm=m[2]?+m[2]:(m[3]?+m[3]:0);
+  if(hh>23||mm>59)return {time:"",text:s};
+  return {time:p2(hh)+":"+p2(mm),text:s.replace(m[0]," ").replace(/\s+/g," ").trim()};
+}
+function hkey(i,h){return wk0()+"|"+i+"|"+h.name+"|"+(h.time||"");}
+/* Termine: 2 Stunden nach dem Zeitpunkt (ohne Uhrzeit: nach dem Tag) verschwinden sie */
+function purgeEvents(){var n=Date.now(),b=S.events.length;S.events=S.events.filter(function(e){return e.target+(e.allDay?864e5:72e5)>n;});if(S.events.length!==b){save();return true;}return false;}
+purgeEvents();
+function evLeft(e){if(e.allDay){var t0=new Date();t0.setHours(0,0,0,0);var d=Math.round((e.target-t0.getTime())/864e5);return d<=0?"heute":d===1?"morgen":"in "+d+" Tagen";}return left(e.target);}
+function evWhen(e){return e.allDay?new Date(e.target).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"}):fdt(e.target);}
+
+/* ---------- Listen-Darstellung ---------- */
+var openD={},openSub={},editEv=-1;
+openD[(new Date().getDay()+6)%7]=true;
+
+function row(t,done,cb){
+  var li=mk("li",null,done?"dn":""),c=mk("input");c.type="checkbox";c.checked=done;
+  c.onchange=function(){cb(c.checked);};
+  li.appendChild(c);li.appendChild(mk("span",t,"tx"));return li;
+}
+/* abgehakt: kurz durchgestrichen, dann verschwindet der Eintrag */
+function removeLater(arr,obj){setTimeout(function(){if(obj.done){var k=arr.indexOf(obj);if(k>-1)arr.splice(k,1);save();render();}},1400);}
+function sortDay(i){
+  var a=S.week[i].map(function(e,k){return [e,k];});
+  a.sort(function(x,y){var tx=x[0].time,ty=y[0].time;if(tx&&ty)return tx<ty?-1:tx>ty?1:x[1]-y[1];if(tx)return -1;if(ty)return 1;return x[1]-y[1];});
+  S.week[i]=a.map(function(p){return p[0];});
+}
+function addWeek(i,text,time,hab){
+  text=cap(text);
+  if(hab){S.habits.push({name:text,day:DAYS[i],time:time||""});}
+  else{S.week[i].push({t:text,time:time||"",done:false,id:uid()});sortDay(i);}
+  openD[i]=true;save();render();
+}
+function moveEntry(from,j,to){
+  if(from===to)return;var e=S.week[from].splice(j,1)[0];
+  if(e){S.week[to].push(e);sortDay(to);openD[to]=true;}save();render();
+}
+function renderWeek(){
+  var w=$("wk");w.innerHTML="";var td=(new Date().getDay()+6)%7;
+  DAYS.forEach(function(d,i){
+    var c=mk("details",null,"day"+(i===td?" today":""));c.open=!!openD[i];
+    c.ontoggle=function(){openD[i]=c.open;};
+    c.ondragover=function(e){e.preventDefault();};
+    c.ondrop=function(e){e.preventDefault();var p=(e.dataTransfer.getData("text/plain")||"").split("|");if(p.length===2)moveEntry(+p[0],+p[1],i);};
+    c.appendChild(mk("summary",d+(i===td?" (Heute)":"")));
+    var items=[];
+    S.habits.forEach(function(h){if(h.day&&h.day!==d)return;items.push({k:"h",h:h,time:h.time||"",text:h.name});});
+    S.week[i].forEach(function(e,j){items.push({k:"e",e:e,j:j,time:e.time||"",text:e.t});});
+    items.forEach(function(x,n){x.n=n;});
+    items.sort(function(a,b){if(a.time&&b.time)return a.time<b.time?-1:a.time>b.time?1:a.n-b.n;if(a.time)return -1;if(b.time)return 1;return a.n-b.n;});
+    var ul=mk("ul");
+    items.forEach(function(it){
+      var isH=it.k==="h",key=isH?"h|"+hkey(i,it.h):"e|"+it.e.id;
+      var done=isH?!!S.hdone[hkey(i,it.h)]:!!it.e.done;
+      if(isH){var hl=mk("li",null,"habit");hl.appendChild(mk("span",tl(it.text,it.time)+" ↻","tx"));ul.appendChild(hl);return;}
+      var li=mk("li",null,"ed"+(done?" dn":""));
+      var arr=mk("button",openSub[key]?"▾":"▸","x");arr.title="Gewohnheit (jede Woche)";
+      arr.onclick=function(){openSub[key]=!openSub[key];render();};
+      var cb=mk("input");cb.type="checkbox";cb.checked=done;
+      cb.onchange=function(){
+        if(isH){var hk=hkey(i,it.h);if(cb.checked)S.hdone[hk]=true;else delete S.hdone[hk];save();render();}
+        else{it.e.done=cb.checked;save();render();if(cb.checked)removeLater(S.week[i],it.e);}
+      };
+      li.appendChild(arr);li.appendChild(cb);
+      li.appendChild(mk("span",tl(it.text,it.time),"tx"));
+      if(!isH){
+        li.draggable=true;
+        li.ondragstart=function(ev){ev.dataTransfer.setData("text/plain",i+"|"+it.j);};
+        var mv=mk("button","⇄","x");mv.title="Auf anderen Tag verschieben";
+        mv.onclick=function(){
+          var sel=mk("select");sel.style.flex="0 0 125px";
+          sel.appendChild(Object.assign(mk("option","Verschieben nach …"),{value:""}));
+          DAYS.forEach(function(dd,k){if(k!==i)sel.appendChild(Object.assign(mk("option",dd),{value:String(k)}));});
+          sel.onchange=function(){if(sel.value!=="")moveEntry(i,it.j,+sel.value);};
+          sel.onblur=function(){render();};
+          li.replaceChild(sel,mv);sel.focus();
+        };
+        li.appendChild(mv);
+      }
+      var x=mk("button","×","x");
+      x.onclick=function(){if(isH){var hi=S.habits.indexOf(it.h);if(hi>-1)S.habits.splice(hi,1);}else{var ei=S.week[i].indexOf(it.e);if(ei>-1)S.week[i].splice(ei,1);}save();render();};
+      li.appendChild(x);
+      if(openSub[key]){
+        var sp=mk("div",null,"sub");sp.style.cssText="flex:0 0 100%;display:flex;align-items:center;gap:8px;padding:4px 0 2px 28px;color:var(--dim);font-size:15px";
+        var hc=mk("input");hc.type="checkbox";hc.checked=isH;hc.style.cssText="flex:0 0 auto;width:20px;height:20px";
+        hc.onchange=function(){
+          if(!isH&&hc.checked){
+            var e0=it.e;S.week[i].splice(S.week[i].indexOf(e0),1);
+            var nh={name:e0.t,day:DAYS[i],time:e0.time||""};S.habits.push(nh);
+            delete openSub[key];openSub["h|"+hkey(i,nh)]=true;
+          }else if(isH&&!hc.checked){
+            S.habits.splice(S.habits.indexOf(it.h),1);
+            var ne={t:it.h.name,time:it.h.time||"",done:false,id:uid()};S.week[i].push(ne);sortDay(i);
+            delete openSub[key];openSub["e|"+ne.id]=true;
+          }
+          save();render();
+        };
+        sp.appendChild(hc);sp.appendChild(document.createTextNode("Gewohnheit – steht jede Woche an diesem Tag im Plan"));
+        li.appendChild(sp);
+      }
+      ul.appendChild(li);
+    });
+    if(!ul.children.length)ul.appendChild(mk("li","Keine Einträge","empty"));
+    c.appendChild(ul);w.appendChild(c);
+  });
+}
+function renderTodos(){
+  var u=$("ul-td");u.innerHTML="";
+  S.todos.forEach(function(t,i){
+    var li=row(t.t,t.done,function(v){t.done=v;save();render();if(v)removeLater(S.todos,t);});
+    var x=mk("button","×","x");x.onclick=function(){S.todos.splice(i,1);save();render();};
+    li.appendChild(x);u.appendChild(li);
+  });
+  if(!S.todos.length)u.appendChild(mk("li","Keine Aufgaben","empty"));
+}
+function renderEv(){
+  var u=$("ul-ev");u.innerHTML="";
+  S.events.sort(function(a,b){return a.target-b.target;});
+  S.events.forEach(function(e,i){
+    var li;
+    if(i===editEv){
+      li=mk("li",null,"ed");
+      var n=mk("input");n.value=e.name;n.style.flex="1 1 120px";
+      var t=mk("input");t.type="datetime-local";t.value=lcl(e.target);t.style.flex="1 1 150px";
+      var ok=mk("button","✓","go"),no=mk("button","✕","sec");
+      ok.onclick=function(){var nv=n.value.trim(),tv=t.value;if(!nv||!tv)return;e.name=cap(nv);e.target=new Date(tv).getTime();e.allDay=(tv.slice(11)==="00:00");editEv=-1;save();render();};
+      no.onclick=function(){editEv=-1;render();};
+      li.appendChild(n);li.appendChild(t);li.appendChild(ok);li.appendChild(no);
+    }else{
+      li=row(e.name+" – "+evWhen(e)+" · "+evLeft(e),!!e.done,function(v){e.done=v;save();render();if(v)removeLater(S.events,e);});
+      var ed=mk("button","✎","x");ed.title="Bearbeiten";ed.onclick=function(){editEv=i;render();};
+      var x=mk("button","×","x");x.onclick=function(){S.events.splice(i,1);save();render();};
+      li.appendChild(ed);li.appendChild(x);
+    }
+    u.appendChild(li);
+  });
+  if(!S.events.length)u.appendChild(mk("li","Keine Termine","empty"));
+}
+function renderHab(){var u=$("ul-hab");if(!u)return;u.innerHTML="";S.habits.forEach(function(h,i){
+  var li=mk("li",tl(h.name,h.time)+(h.day?" ("+h.day+")":" (Jeden Tag)"));
+  var x=mk("button","×","x");x.onclick=function(){S.habits.splice(i,1);save();render();};li.appendChild(x);u.appendChild(li);
+});}
+function renderNotes(){
+  var un=$("ul-notes");if(!un)return;un.innerHTML="";
+  S.notes.forEach(function(n,i){var li=mk("li",n);var x=mk("button","×","x");x.onclick=function(){S.notes.splice(i,1);save();render();};li.appendChild(x);un.appendChild(li);});
+}
+function render(){
+  document.documentElement.style.setProperty("--o",S.cfg.color);
+  renderWeek();renderTodos();renderEv();renderHab();renderNotes();$("lb-text").textContent=reportText();
+}
+
+/* ---------- Formulare ---------- */
+(function(){
+  var sel=$("wkd"),td=(new Date().getDay()+6)%7;
+  DAYS.forEach(function(d,i){sel.appendChild(Object.assign(mk("option",d),{value:String(i)}));});sel.value=String(td);
+  $("wkf").onsubmit=function(e){e.preventDefault();var v=$("wki").value.trim();if(!v)return;var i=+sel.value,tv=$("wkt").value,xt=extractTime(v);if(!tv&&xt.time){tv=xt.time;v=xt.text;}if(!v)return;addWeek(i,v,tv||"",false);$("wki").value="";$("wkt").value="";};
+  $("tdf").onsubmit=function(e){e.preventDefault();var v=$("tdi").value.trim();if(!v)return;S.todos.push({t:cap(v),done:false});$("tdi").value="";save();render();};
+  $("tdclr").onclick=function(){S.todos=S.todos.filter(function(t){return !t.done;});save();render();};
+  $("cdf").onsubmit=function(e){e.preventDefault();var name=$("cdname").value.trim(),time=$("cdtime").value;if(!name||!time)return;S.events.push({name:cap(name),target:new Date(time).getTime()});$("cdname").value="";$("cdtime").value="";save();render();};
+  $("notef").onsubmit=function(e){e.preventDefault();var v=$("notei").value.trim();if(!v)return;S.notes.push(cap(v));$("notei").value="";save();render();};
+  $("habf").onsubmit=function(e){e.preventDefault();var v=$("habi").value.trim(),d=$("habday").value;if(!v)return;S.habits.push({name:cap(v),day:d});$("habi").value="";save();render();};
+})();
+
+/* ---------- Navigation ---------- */
+function show(p){
+  document.querySelectorAll(".pg").forEach(function(e){e.classList.toggle("on",e.id===p);});
+  document.querySelectorAll("#menu button").forEach(function(b){b.classList.toggle("on",b.dataset.p===p);});
+  $("menu").classList.remove("open");$("burger").setAttribute("aria-expanded","false");
+  if(p==="info")$("lb-text").textContent=reportText();
+}
+$("burger").onclick=function(){var o=$("menu").classList.toggle("open");$("burger").setAttribute("aria-expanded",o?"true":"false");};
+document.querySelectorAll("#menu button").forEach(function(b){b.onclick=function(){show(b.dataset.p);};});
+
+/* ---------- Rechner, Prozent, Timer ---------- */
+$("cb").onclick=function(){var s=$("ce").value.replace(/,/g,".");if(!/^[0-9+\-*\/().\s%]+$/.test(s)){$("cr").textContent="Ungültige Eingabe";return;}try{var v=Function('"use strict";return ('+s+')')();$("cr").textContent=isFinite(v)?String(Math.round(v*1e8)/1e8).replace(".",","):"Fehler";}catch(e){$("cr").textContent="Fehler";}};
+function pc(){var p=parseFloat($("p1").value),v=parseFloat($("p2").value);$("pr").textContent=(isNaN(p)||isNaN(v))?"":(p+" % von "+v+" = "+(Math.round(p*v)/100).toString().replace(".",","));}
+$("p1").oninput=pc;$("p2").oninput=pc;
+var tInt=null,tEnd=0,tLab="";
+function tick(){var l=Math.max(0,tEnd-Date.now()),s=Math.round(l/1000);$("tdisp").textContent=p2(Math.floor(s/60))+":"+p2(s%60);if(l<=0){clearInterval(tInt);tInt=null;beep();say("Timer"+(tLab?" "+tLab:"")+" ist abgelaufen, "+S.cfg.name+".");}}
+function beep(){try{ensureAC();if(!ac||ac.state!=="running")return;[0,.35,.7].forEach(function(dl){var o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(ac.destination);o.start(ac.currentTime+dl);o.stop(ac.currentTime+dl+.2);});}catch(e){}}
+function startTimer(m,lab){if(!(m>0))return false;tLab=lab||"";tEnd=Date.now()+m*60000;clearInterval(tInt);tInt=setInterval(tick,500);tick();return true;}
+$("tgo").onclick=function(){startTimer(parseFloat($("tmin").value),$("tlab").value.trim());};
+$("tstop").onclick=function(){clearInterval(tInt);tInt=null;$("tdisp").textContent="00:00";};
+
+/* ---------- Partikel-Kugel ---------- */
+var cv=$("cv"),cx=cv.getContext("2d"),state="off",amp=0;
+function setState(s,t){state=s;if(t)$("status").textContent=t;}
+var PT=[];for(var pi=0;pi<1000;pi++)PT.push({th:Math.acos(2*Math.random()-1),ph:Math.random()*6.2832,r:.78+Math.random()*.3,sd:Math.random()*6.28,sz:.9+Math.random()*1.7});
+var rot=0;
+function draw(ts){var t=ts/1000,tg=state==="speak"?1:state==="think"?.6:state==="listen"?.18:.06;amp+=(tg-amp)*.07;
+  rot+=state==="think"?.024:state==="speak"?.011:.0035;cx.clearRect(0,0,600,600);cx.fillStyle="#fff";
+  for(var i=0;i<PT.length;i++){var q=PT[i],pulse=state==="speak"?Math.sin(t*10+q.sd*4):Math.sin(t*3+q.sd*2),rr=q.r*(1+amp*.3*pulse)*215,
+    ph=q.ph+rot*(1+Math.cos(q.th)*1.6),x=Math.sin(q.th)*Math.cos(ph)*rr,y=Math.cos(q.th)*rr,z=Math.sin(q.th)*Math.sin(ph)*rr,f=520/(520+z),sz=q.sz*f*1.5;
+    cx.globalAlpha=Math.max(.15,Math.min(1,.45+.55*(z+rr)/(2*rr)));cx.fillRect(300+x*f,300+y*f,sz,sz);}
+  cx.globalAlpha=1;requestAnimationFrame(draw);}
+requestAnimationFrame(draw);
+
+function log(txt,cls){var d=mk("div",txt,"m "+cls);var L=$("log");L.appendChild(d);L.scrollTop=L.scrollHeight;return d;}
+
+/* ---------- Sprachausgabe: Warteschlange, Satz für Satz, Geräte- oder Gemini-Stimme ---------- */
+function germanVoices(){return ("speechSynthesis" in window)?speechSynthesis.getVoices().filter(function(x){return /^de/i.test(x.lang);}):[];}
+function allVoices(){return ("speechSynthesis" in window)?speechSynthesis.getVoices():[];}
+/* beste deutsche Stimme automatisch wählen (Premium/Enhanced/Neural/Google bevorzugt) */
+function bestVoice(){
+  var v=germanVoices();if(!v.length)return null;
+  function sc(x){var n=x.name,s=0;if(/premium|enhanced|erweitert/i.test(n))s+=5;if(/neural|natural|online/i.test(n))s+=4;if(/google/i.test(n))s+=3;if(/anna|helena|petra|katja|marlene|vicki|amala|sabina|female|weiblich/i.test(n))s+=4;if(/markus|yannick|stefan|conrad|jonas|hans|martin|male|männlich/i.test(n))s-=6;if(!x.localService)s+=1;return s;}
+  return v.slice().sort(function(a,b){return sc(b)-sc(a);})[0];
+}
+var voice=null,voiceFill=null,pendingSpeak=null;
+function pv(){var sv=S.cfg.voice;voice=allVoices().find(function(x){return x.name===sv;})||bestVoice();}
+if("speechSynthesis" in window){pv();speechSynthesis.onvoiceschanged=function(){pv();if(voiceFill&&$("dlg").open)voiceFill();};}
+
+var spk={q:[],busy:false,gen:0,src:null,streamOpen:false,lastCancel:0},ac=null;
+var convoUntil=0,unlocked=false,greeted=false,stopRE=/(?:^|[\s,.!?])(?:stopp|stop|halt|abbrechen|abbruch)(?=[\s,.!?]|$)/;
+function speaking(){return spk.busy||spk.q.length>0||spk.streamOpen;}
+function micPause(){if(S.cfg.stopmic!==false)return; /* Mikrofon bleibt an, damit „Stopp“ gehört wird */
+  if(rec&&active){try{rec.stop();}catch(e){}}}
+function micResume(){setTimeout(function(){if(!speaking()){convoUntil=S.cfg.convo>0?Date.now()+S.cfg.convo*1000:0;startRec();}},350);}
+function geminiOn(){return S.cfg.engine==="gemini"&&!!gkey();}
+function ensureAC(){try{if(!ac){var C=window.AudioContext||window.webkitAudioContext;if(C)ac=new C();}if(ac&&ac.state==="suspended")ac.resume();}catch(e){}}
+function stopSpeak(){spk.gen++;spk.q=[];spk.busy=false;spk.streamOpen=false;try{if("speechSynthesis" in window&&(speechSynthesis.speaking||speechSynthesis.pending)){speechSynthesis.cancel();spk.lastCancel=Date.now();}}catch(e){}if(spk.src){try{spk.src.stop();}catch(e){}spk.src=null;}}
+function cleanTxt(t){return t.replace(/https?:\/\/\S+/g,"").replace(/\[\d+(?:,\s*\d+)*\]/g,"").replace(/[*_#`>~]/g," ").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,"").replace(/[ \t]+/g," ").trim();}
+function splitS(t){
+  var th=geminiOn()?220:25,a=t.match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g)||[t],o=[],cur="";
+  a.forEach(function(s){cur+=s;if(cur.trim().length>=th){o.push(cur.trim());cur="";}});
+  if(cur.trim())o.push(cur.trim());return o;
+}
+function takeSentence(b){var re=/[.!?]\s/g,m,min=geminiOn()?90:20;while((m=re.exec(b))){if(m.index>=min)return m.index+1;}return -1;}
+function b64f32(d){var bin=atob(d),n=bin.length>>1,f=new Float32Array(n);for(var i=0;i<n;i++){var v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v&32768)v-=65536;f[i]=v/32768;}return f;}
+/* Anfrage an Gemini: erst Header, bei 401/403 zusätzlich per ?key= (manche neue AQ-Schlüssel brauchen das) */
+async function gfetch(path,body){
+  var key=gkey(),url=GBASE+path,sep=path.indexOf("?")>-1?"&":"?",js=JSON.stringify(body);
+  var r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:js});
+  if(r.status===401||r.status===403){
+    try{var r2=await fetch(url+sep+"key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:js});
+      if(r2.ok)return r2;}catch(e){}
+  }
+  return r;
+}
+async function geminiAudio(t){
+  var ms=[S.cfg.gtts,"gemini-3.8-flash-tts","gemini-3.1-flash-tts-preview"].filter(function(m,i,a){return m&&a.indexOf(m)===i;});
+  for(var i=0;i<ms.length;i++){
+    try{
+      var r=await gfetch(encodeURIComponent(ms[i])+":generateContent",{contents:[{parts:[{text:"Sage warm, freundlich und natürlich: "+t}]}],generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:S.cfg.gvoice||"Kore"}}}}});
+      if(r.ok){var j=await r.json();return b64f32(j.candidates[0].content.parts[0].inlineData.data);}
+      if(r.status!==404&&r.status!==400)return null;
+    }catch(e){return null;}
+  }
+  return null;
+}
+function playBuf(f){return new Promise(function(res){
+  if(!ac||ac.state!=="running"){res(false);return;}
+  try{var b=ac.createBuffer(1,f.length,24000);b.copyToChannel(f,0);var s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.onended=function(){res(true);};spk.src=s;s.start();}catch(e){res(false);}
+});}
+function devSpeak(t){return new Promise(function(res){
+  if(!("speechSynthesis" in window)){res();return;}
+  var done=false,tm=null,started=false;
+  function fin(){if(!done){done=true;clearTimeout(tm);res();}}
+  var u=new SpeechSynthesisUtterance(t);spk.cur=u;
+  u.lang=voice?voice.lang:"de-DE";if(voice)u.voice=voice;
+  u.rate=S.cfg.rate;u.pitch=S.cfg.pitch||1;
+  u.onstart=function(){pendingSpeak=null;speechOK=true;started=true;};u.onend=fin;u.onerror=fin;
+  setTimeout(function(){if(!started&&!done&&S.cfg.speak!==false)$("status").textContent="Kein Ton? Stumm-Schalter und Lautstärke prüfen";},3000);
+  tm=setTimeout(fin,Math.max(5000,t.length*110));
+  var wait=Math.max(0,150-(Date.now()-spk.lastCancel));
+  setTimeout(function(){try{if(speechSynthesis.paused)speechSynthesis.resume();speechSynthesis.speak(u);}catch(e){fin();}},wait);
+});}
+function enqueue(t,dev){
+  if(S.cfg.speak===false){spk.q=[];pump();return;} /* Sprachausgabe aus: nur Text */
+  t=cleanTxt(t);if(!t)return;
+  splitS(t).forEach(function(p){var it={t:p};if(!dev&&geminiOn())it.p=geminiAudio(p);spk.q.push(it);});
+  pump();
+}
+async function pump(){
+  if(spk.busy)return;
+  var it=spk.q.shift();
+  if(!it){if(!spk.streamOpen){setState("off",idleText());micResume();}return;}
+  spk.busy=true;var g=spk.gen;setState("speak");micPause();
+  try{
+    var ok=false;
+    if(it.p){var buf=await it.p;if(g!==spk.gen)return;if(buf)ok=await playBuf(buf);}
+    if(g!==spk.gen)return;
+    if(!ok)await devSpeak(it.t);
+  }catch(e){}
+  if(g!==spk.gen)return;
+  spk.busy=false;spk.endAt=Date.now();pump();
+}
+function say(txt,o){o=o||{};if(!o.nolog)log(txt,"ai");stopSpeak();enqueue(txt,o.dev);}
+$("cv").onclick=function(){stopSpeak();setState("off",idleText());micResume();};
+
+/* ---------- Spracherkennung ---------- */
+var rec=null,active=false;
+function startRec(){if(!active||!rec)return;try{rec.start();}catch(e){}}
+function wakeWords(){return [S.cfg.wake].concat(String(S.cfg.codes||"").split(",")).map(function(x){return x.trim().toLowerCase();}).filter(Boolean);}
+function trigWords(){return S.cfg.cmds.map(function(c){return c.w;}).concat(["lagebericht","update"]);}
+function onSpeech(t){
+  var lc0=t.toLowerCase();
+  /* „Stopp“ / „Jarvis, stopp“: Sprachausgabe sofort abbrechen, danach wieder zuhören */
+  if(stopRE.test(lc0)&&(speaking()||state==="speak"||state==="think")){stopSpeak();setState("off",idleText());micResume();return;}
+  if(S.cfg.stopmic!==false&&Date.now()-(spk.endAt||0)<1500)return; /* Nachhall der eigenen Stimme ignorieren */
+  if(speaking()||state==="think")return; /* nicht auf die eigene Stimme hören */
+  var lc=t.toLowerCase();
+  if(Date.now()<convoUntil){if(intentional(lc))handle(t);return;} /* offenes Gespräch: kein Aktivierungswort nötig */
+  if(trigWords().some(function(w){return w&&lc.indexOf(w)!==-1;})){handle(t);return;}
+  var ws=wakeWords();
+  if(!ws.length){handle(t);return;}
+  for(var i=0;i<ws.length;i++){
+    var idx=lc.indexOf(ws[i]);
+    if(idx!==-1){
+      var rest=t.slice(idx+ws[i].length).replace(/^[\s,.:!?]+/,"");
+      if(!rest){log(t,"me");say(S.cfg.reply);}else{handle(rest);}
+      return;
+    }
+  }
+}
+function initRec(){var SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return false;
+  rec=new SR();rec.lang="de-DE";rec.continuous=true;rec.interimResults=false;
+  rec.onresult=function(ev){var t=ev.results[ev.results.length-1][0].transcript.trim();if(!t)return;onSpeech(t);};
+  rec.onstart=function(){if(!spk.busy)setState("listen","Höre zu...");};rec.onend=function(){if(active&&(S.cfg.stopmic!==false||!speaking()))setTimeout(startRec,250);};
+  rec.onerror=function(e){var er=e&&e.error;if(er==="not-allowed"||er==="service-not-allowed"){active=false;setState("off","Mikrofon nicht erlaubt – bitte in den Safari-Einstellungen erlauben");}};
+  return true;}
+function activate(){if(active)return;if(!rec&&!initRec())return;active=true;startRec();}
+var speechOK=false,silentEl=null;
+function silentWav(){
+  var n=4000,b=new Uint8Array(44+n),dv=new DataView(b.buffer);
+  function w(o,t){for(var i=0;i<t.length;i++)dv.setUint8(o+i,t.charCodeAt(i));}
+  w(0,"RIFF");dv.setUint32(4,36+n,true);w(8,"WAVE");w(12,"fmt ");dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);
+  dv.setUint32(24,8000,true);dv.setUint32(28,8000,true);dv.setUint16(32,1,true);dv.setUint16(34,8,true);w(36,"data");dv.setUint32(40,n,true);
+  for(var i=0;i<n;i++)b[44+i]=128;
+  var str="";for(i=0;i<b.length;i++)str+=String.fromCharCode(b[i]);
+  return "data:audio/wav;base64,"+btoa(str);
+}
+/* wird bei jeder Berührung versucht, bis die Sprachausgabe wirklich gestartet ist (iPhone/Safari braucht das) */
+function unlockAudio(){
+  try{if(S.cfg.speak!==false&&"speechSynthesis" in window&&!speechOK&&!speechSynthesis.speaking&&!speechSynthesis.pending){var u=new SpeechSynthesisUtterance("ok");u.volume=0;u.onstart=function(){speechOK=true;};speechSynthesis.speak(u);}}catch(e){}
+  try{ensureAC();if(ac&&!unlocked){var b=ac.createBuffer(1,1,22050),sr=ac.createBufferSource();sr.buffer=b;sr.connect(ac.destination);sr.start(0);}}catch(e){}
+  /* stiller Ton, damit die Ausgabe auch bei Stumm-Schalter als Medien-Ton läuft */
+  try{if(S.cfg.speak!==false){if(!silentEl){silentEl=new Audio(silentWav());silentEl.loop=true;silentEl.setAttribute("playsinline","");}if(silentEl.paused)silentEl.play().catch(function(){});}}catch(e){}
+  unlocked=true;
+}
+document.addEventListener("click",function(){unlockAudio();});
+document.addEventListener("touchend",function(){unlockAudio();});
+document.addEventListener("pointerdown",function(){
+  var first=!unlocked;unlockAudio();ensureAC();activate();
+  if(pendingSpeak){var pt=pendingSpeak;pendingSpeak=null;say(pt,{nolog:true});}
+  else if(first&&!greeted){greeted=true;setTimeout(function(){if(!speaking())say("Hallo "+S.cfg.name+", ich höre zu.",{nolog:true});},350);}
+});
+
+/* ---------- Gemini: gestreamte Antwort, wird schon beim Eintreffen gesprochen ---------- */
+function takeSentenceLoop(buf,speak){var k;while((k=takeSentence(buf))>0){speak(buf.slice(0,k));buf=buf.slice(k).replace(/^\s+/,"");}return buf;}
+var lastErr="";
+function errHint(st,msg){
+  var h=st===404?"Modell nicht gefunden – in den Einstellungen ein anderes Gemini-Modell eintragen":st===400?"Anfrage abgelehnt":(st===401||st===403)?"Schlüssel wird abgelehnt – neuen Schlüssel kopieren; bei „AQ.“-Schlüsseln in der Google Cloud Console einen klassischen AIza-Schlüssel erstellen":st===429?"Kostenloses Google-Limit erreicht – später nochmal versuchen oder in den Einstellungen ein anderes Modell eintragen":(st>=500?"Google ist gerade überlastet – dein Schlüssel ist in Ordnung, bitte gleich nochmal versuchen":"Serverfehler bei Google");
+  return "HTTP "+st+": "+h+(msg?" ("+msg+")":"");
+}
+async function ask(q,o){
+  o=o||{};var key=gkey();lastErr="";if(!key){lastErr="Kein Schlüssel eingetragen";return null;}
+  var uparts=[];
+  if(o.file){var fl0=o.file;if(fl0.kind==="text")uparts.push({text:"Inhalt der Datei „"+fl0.name+"“:\n"+fl0.text});else uparts.push({inlineData:{mimeType:fl0.mime,data:fl0.data}});}
+  uparts.push({text:q});
+  var sys="Heute ist "+new Date().toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long",year:"numeric"})+" (Deutschland). Du bist Jarvis, ein Sprachassistent. Nutze bei Fragen zu aktuellen Ereignissen, Sport, Spielergebnissen und Nachrichten zwingend die Google-Suche, rechne „gestern“ und „heute“ vom heutigen Datum aus und behaupte nichts, was du dort nicht gefunden hast; findest du nichts, sag das ehrlich. Antworte auf Deutsch, kurz und faktenbasiert in höchstens 3 Sätzen, ohne Markdown, ohne Listen und ohne Quellenangaben. Du kannst keine Einträge, Listen, Termine oder Einstellungen ändern und darfst nie behaupten, etwas eingetragen oder gespeichert zu haben."+(S.cfg.city?" Standort des Nutzers: "+S.cfg.city+".":"");
+  if(o.file)sys=sys.replace("höchstens 3 Sätzen","klaren Sätzen und so ausführlich, wie die Aufgabe es braucht");
+  function mkBody(model,tools,think){
+    var b={systemInstruction:{parts:[{text:sys}]},contents:[{role:"user",parts:uparts}],generationConfig:{maxOutputTokens:(o.file?2048:1024),temperature:.4}};
+    if(tools)b.tools=[{google_search:{}}];
+    if(think){if(/2\.5/.test(model))b.generationConfig.thinkingConfig={thinkingBudget:0};else if(/3/.test(model))b.generationConfig.thinkingConfig={thinkingLevel:"minimal"};}
+    return b;
+  }
+  var models=[S.cfg.gmodel,"gemini-flash-latest","gemini-3.5-flash","gemini-flash-lite-latest"].filter(function(m,i,a){return m&&a.indexOf(m)===i;});
+  var variants=o.search===false?[[false,true],[false,false]]:o.search===true?[[true,true],[true,false]]:[[true,true],[true,false],[false,false]],r=null,used="",stop=false;
+  for(var mi=0;mi<models.length&&!r&&!stop;mi++){
+    for(var vi=0;vi<variants.length;vi++){
+      var resp;
+      try{resp=await gfetch(encodeURIComponent(models[mi])+":streamGenerateContent?alt=sse",mkBody(models[mi],variants[vi][0],variants[vi][1]));}
+      catch(e){lastErr="Keine Verbindung zu Google (Internet oder Blockierung)";stop=true;break;}
+      if(resp.ok&&resp.body){r=resp;used=models[mi];break;}
+      var msg="";try{var ej=await resp.json();msg=(ej.error&&ej.error.message)?ej.error.message.slice(0,140):"";}catch(e){}
+      lastErr=errHint(resp.status,msg);
+      if(resp.status===401||resp.status===403){stop=true;break;}
+      if(resp.status===429){if(vi<variants.length-1){vi=variants.length-2;continue;}break;}
+      if(resp.status===404||resp.status>=500)break;
+    }
+  }
+  if(!r)return null;
+  if(used!==S.cfg.gmodel){S.cfg.gmodel=used;save();}
+  var div=o.log?log("","ai"):null,acc="",buf="",ok=false,grounded=false;
+  if(o.speak){stopSpeak();spk.streamOpen=true;}
+  var g0=spk.gen;
+  try{
+    var rd=r.body.getReader(),dec=new TextDecoder(),sb="";
+    for(;;){
+      var c=await rd.read();if(c.done)break;
+      if(o.speak&&spk.gen!==g0){try{rd.cancel();}catch(e){}break;} /* „Stopp“ während Gemini noch antwortet */
+      sb+=dec.decode(c.value,{stream:true});
+      var ls=sb.split("\n");sb=ls.pop();
+      for(var li=0;li<ls.length;li++){
+        var l=ls[li];if(l.indexOf("data:")!==0)continue;
+        try{
+          var j=JSON.parse(l.slice(5)),cd=j.candidates&&j.candidates[0],ps=(cd&&cd.content&&cd.content.parts)||[];
+          if(cd&&cd.groundingMetadata)grounded=true;var t=ps.map(function(x){return x.text||"";}).join("");if(!t)continue;
+          ok=true;acc+=t;buf+=t;
+          var shown=cleanTxt(acc);if(div)div.textContent=shown;if(o.onText)o.onText(shown);
+          if(o.speak)buf=takeSentenceLoop(buf,function(s2){enqueue(s2);});
+        }catch(e){}
+      }
+    }
+  }catch(e){}
+  if(ok&&o.search!==false&&!grounded){var cv2="Hinweis: Das konnte ich nicht über die Suche bestätigen.";acc+=" "+cv2;if(div)div.textContent=cleanTxt(acc);if(o.onText)o.onText(cleanTxt(acc));if(o.speak)buf+=" "+cv2;}
+  if(o.speak){if(buf.trim()&&spk.gen===g0)enqueue(buf);if(spk.gen===g0)spk.streamOpen=false;pump();}
+  if(!ok){if(div)div.remove();lastErr="Leere Antwort von Gemini";return null;}
+  return cleanTxt(acc);
+}
+
+/* ---------- Lagebericht (heute) & Update (Nachrichten) ---------- */
+function reportText(){
+  var d=new Date(),td=(d.getDay()+6)%7,k0=wk0(),todo=[],dn=0,p=[];
+  S.habits.forEach(function(h){if(h.day&&h.day!==DAYS[td])return;if(S.hdone[hkey(td,h)])dn++;else todo.push(tl(h.name,h.time));});
+  S.week[td].forEach(function(e){if(e.done)dn++;else todo.push(tl(e.t,e.time));});
+  p.push(todo.length?"Heute steht an: "+todo.join(", ")+(dn?" ("+dn+" schon erledigt)":"")+".":(dn?"Heute ist im Wochenplan alles erledigt.":"Heute steht nichts im Wochenplan."));
+  var ot=S.todos.filter(function(x){return !x.done;}).map(function(x){return x.t;});
+  p.push(ot.length?"Offene To-Dos: "+ot.join(", ")+".":"Keine offenen To-Dos.");
+  return p.join("\n");
+}
+function doReport(){var t=reportText();$("lb-text").textContent=t;say("Lagebericht für "+S.cfg.name+". "+t.replace(/\n/g," "));}
+
+var updCache={t:"",ts:0};
+async function runUpdate(o){
+  o=o||{};var tgt=$("upd-text");
+  if(!o.force&&updCache.t&&Date.now()-updCache.ts<6e5){tgt.textContent=updCache.t;if(o.speak)say(updCache.t,{nolog:!o.log});return true;}
+  if(!gkey()){tgt.textContent="Bitte zuerst den Gemini-Schlüssel in den Einstellungen eintragen.";if(o.speak)say("Bitte trage zuerst den Gemini-Schlüssel in den Einstellungen ein.");return false;}
+  tgt.textContent="Lade Nachrichten …";setState("think","Hole Nachrichten...");
+  var d=new Date().toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  var txt=await ask("Heute ist "+d+". Nenne die 2 bis 3 wichtigsten aktuellen Nachrichten des Tages weltweit, je ein prägnanter Satz. Keine Einleitung, keine Aufzählungszeichen.",{speak:!!o.speak,log:!!o.log,search:true,onText:function(t){tgt.textContent=t;}});
+  if(txt){updCache={t:txt,ts:Date.now()};return true;}
+  tgt.textContent="Nachrichten konnten nicht geladen werden. "+lastErr;setState("off",idleText());
+  if(o.speak)say("Die Nachrichten konnte ich gerade nicht abrufen, "+S.cfg.name+".");
+  return false;
+}
+$("lb-say").onclick=function(){doReport();};
+$("upd-go").onclick=function(){runUpdate({force:true});};
+$("upd-say").onclick=function(){if(updCache.t)say(updCache.t,{nolog:true});else runUpdate({speak:true});};
+
+/* Automatischer Lagebericht: erstes Öffnen des Tages ab eingestellter Uhrzeit */
+function autoBrief(){
+  var d=new Date(),ts=d.toDateString();
+  if(!S.cfg.auto||S.lastBrief===ts||d.getHours()<S.cfg.autoh)return;
+  S.lastBrief=ts;save();
+  var t="Guten Morgen, "+S.cfg.name+". Lagebericht. "+reportText().replace(/\n/g," ");
+  log(t,"ai");pendingSpeak=t;stopSpeak();enqueue(t,true);
+}
+
+/* ---------- Befehle ---------- */
+function runCmd(c){
+  switch(c.a){
+    case "say":return say(c.p||"Ja?");
+    case "lagebericht":return doReport();
+    case "update":return runUpdate({speak:true,log:true});
+    case "ask":return askChat(c.p);
+    case "page":show(c.p);return say("Öffne "+(PAGES[c.p]||c.p)+".");
+    case "timer":var m=parseFloat(String(c.p).replace(",","."));if(startTimer(m,c.w)){show("timer");return say("Timer für "+m+" Minuten läuft.");}return say("Die Minuten fehlen.");
+  }
+}
+/* ---------- Anhang: Kamera, Bild oder Datei – Jarvis macht damit, was ich sage oder tippe ---------- */
+var att=null;
+function showAtt(){
+  var bar=$("attbar");bar.innerHTML="";
+  if(!att){bar.style.display="none";return;}
+  bar.style.display="flex";bar.style.alignItems="center";bar.style.gap="8px";
+  var sp=mk("span","📎 "+att.name);sp.style.flex="1";sp.style.minWidth="0";sp.style.overflowWrap="anywhere";
+  var x=mk("button","×","x");x.title="Anhang entfernen";x.onclick=function(){att=null;showAtt();};
+  bar.appendChild(sp);bar.appendChild(x);
+}
+function readB64(file){return new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){res(String(fr.result).split(",")[1]);};fr.onerror=rej;fr.readAsDataURL(file);});}
+function readTxt(file){return new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){res(String(fr.result));};fr.onerror=rej;fr.readAsText(file);});}
+function readImg(file){return new Promise(function(res,rej){
+  var fr=new FileReader();
+  fr.onload=function(){var im=new Image();
+    im.onload=function(){var sc=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));c.getContext("2d").drawImage(im,0,0,c.width,c.height);res({mime:"image/jpeg",data:c.toDataURL("image/jpeg",.85).split(",")[1]});};
+    im.onerror=function(){rej(new Error("img"));};im.src=fr.result;};
+  fr.onerror=rej;fr.readAsDataURL(file);
+});}
+async function attach(file){
+  if(!file)return;
+  var N=S.cfg.name,a=null,nm=file.name||"";
+  try{
+    if(/^image\//.test(file.type)||/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(nm)){var im=await readImg(file);a={name:nm||"Foto",kind:"img",mime:im.mime,data:im.data};}
+    else if(file.type==="application/pdf"||/\.pdf$/i.test(nm)){
+      if(file.size>15e6){say("Die PDF ist zu groß (maximal 15 Megabyte), "+N+".");return;}
+      a={name:nm,kind:"pdf",mime:"application/pdf",data:await readB64(file)};}
+    else if(/^text\//.test(file.type)||/\.(txt|md|csv|json|html?|xml)$/i.test(nm)){a={name:nm,kind:"text",text:(await readTxt(file)).slice(0,120000)};}
+    else{say("Dieses Dateiformat kann ich nicht lesen, "+N+". Ich kann Fotos, Bilder, PDFs und Textdateien lesen.");return;}
+  }catch(e){say("Die Datei konnte ich nicht laden, "+N+".");return;}
+  att=a;showAtt();
+  say((a.kind==="img"?"Das Bild":"Die Datei "+a.name)+" ist angehängt. Was soll ich damit machen, "+N+"?");
+}
+$("attbtn").onclick=function(){var m=$("attmenu");m.style.display=m.style.display==="none"?"flex":"none";};
+$("mcam").onclick=function(){$("attmenu").style.display="none";$("fcam").click();};
+$("mfile").onclick=function(){$("attmenu").style.display="none";$("ffile").click();};
+$("fcam").onchange=function(){var f=this.files&&this.files[0];attach(f);this.value="";};
+$("ffile").onchange=function(){var f=this.files&&this.files[0];attach(f);this.value="";};
+
+async function askChat(q){
+  if(!gkey())return say("Bitte trage zuerst den Gemini-Schlüssel in den Einstellungen ein, "+S.cfg.name+".");
+  var ns=needsSearch(String(q).toLowerCase()),fa=(att&&!ns)?att:null;
+  setState("think",fa?"Lese Anhang...":"Sucht im Netz...");
+  var res=await ask(q,{speak:true,log:true,search:fa?false:ns,file:fa});
+  if(!res){setState("off",idleText());log("Fehler: "+(lastErr||"keine Antwort"),"ai");say("Das hat nicht geklappt, "+S.cfg.name+". Die Details stehen im Verlauf.",{nolog:true});}
+}
+/* ---------- Lokale Befehle: Listen & Termine ohne Internet ---------- */
+var MON=["januar","februar","märz","april","mai","juni","juli","august","september","oktober","november","dezember"];
+function parseWhen(txt){
+  var now=new Date(),t0=new Date(now);t0.setHours(0,0,0,0);
+  var d=null,rest=(" "+txt+" ").replace(/\s+/g," "),m,noYear=false,hasTime=false;
+  if((m=rest.match(/ (heute|übermorgen|morgen) /))){d=new Date(t0);d.setDate(d.getDate()+(m[1]==="heute"?0:m[1]==="morgen"?1:2));rest=rest.replace(m[0]," ");}
+  else if((m=rest.match(/ (?:am |den |bis )?(\d{1,2})\.? (januar|februar|märz|maerz|april|mai|juni|juli|august|september|oktober|november|dezember)(?: (\d{4}))? /))){
+    var mi=MON.indexOf(m[2]==="maerz"?"märz":m[2]);noYear=!m[3];d=new Date(m[3]?+m[3]:now.getFullYear(),mi,+m[1]);rest=rest.replace(m[0]," ");}
+  else if((m=rest.match(/ (?:am |den )?(\d{1,2})\.(\d{1,2})\.?(\d{4}|\d{2})? /))){
+    noYear=!m[3];var yy=m[3]?(m[3].length===2?2000+(+m[3]):+m[3]):now.getFullYear();d=new Date(yy,+m[2]-1,+m[1]);rest=rest.replace(m[0]," ");}
+  else if((m=rest.match(/ (?:am |nächsten |nächste |kommenden )+(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag) /))){
+    var diff=(DL.indexOf(m[1])-((now.getDay()+6)%7)+7)%7;if(diff===0)diff=7;d=new Date(t0);d.setDate(d.getDate()+diff);rest=rest.replace(m[0]," ");}
+  if(!d||isNaN(d.getTime()))return null;
+  var hh=0,mm=0,tm=rest.match(/ (?:um |ab )?(\d{1,2})(?:[:.](\d{2}))? uhr(?: (\d{2}))? /);
+  if(tm){hh=+tm[1];mm=tm[2]?+tm[2]:(tm[3]?+tm[3]:0);hasTime=true;rest=rest.replace(tm[0]," ");}
+  d.setHours(hh,mm,0,0);
+  if(noYear&&d.getTime()<t0.getTime())d.setFullYear(d.getFullYear()+1);
+  var name=rest.replace(/\b(am|den|um|für|bis|zum|zur|termin|ein|hinzu|uhr)\b/g," ").replace(/\s+/g," ").trim().replace(/^(?:das|der|die|ein|eine)\s+/,"");
+  return {ts:d.getTime(),name:name,hasTime:hasTime};
+}
+var WD="(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)";
+function listTarget(q){
+  if(/wochenplan|wochenliste|wochenübersicht|wochenuebersicht/.test(q))return "W";
+  if(/monatsplan|monatsliste|monatskalender|kalender|terminplan/.test(q))return "M";
+  if(/\btodo\b|aufgabenliste|aufgaben liste/.test(q))return "T";
+  if(/notizblock|notizenblock|notizbuch|notizen|\bnotiz\b/.test(q))return "N";
+  return null;
+}
+var TPH=/(?:\b(?:in|auf|zu|zur|zum|im|ins|bei|unter)\s+)?(?:\b(?:die|der|den|das|dem|meine|meiner|meinen|meinem|mein|deine|ihre)\s+)?\b(?:wochenplan|wochenliste|wochenübersicht|wochenuebersicht|monatsplan|monatsliste|monatskalender|kalender|terminplan|todo[\s-]*liste|todo|aufgabenliste|aufgaben liste|notizblock|notizenblock|notizbuch|notizen|notiz)\b/g;
+var STOPV=/\b(?:füge|fuege|trage|trag|setze|schreibe|schreib|speichere|notiere|packe|pack|mache|mach|tue|tu|lege|leg|erstelle|nimm)\b/g;
+var FILL=/\b(?:bitte|doch|mal|das|dies|dieses|mir|kannst du|könntest du|würdest du|jarvis)\b/g;
+function rc(text,orig){var mp={};String(orig).split(/\s+/).forEach(function(w){var k=w.replace(/[.,!?;:]/g,"");if(k)mp[k.toLowerCase()]=k;});return text.split(" ").map(function(w){return mp[w]||w;}).join(" ");}
+function cleanName(r){return r.replace(/\b(?:am|den|um|für|bis|zum|zur|ein|hinzu|rein|dazu|drauf|uhr)\b/g," ").replace(/\s+/g," ").trim().replace(/^[:;,.\-–—\s]+/,"").replace(/^(?:das|der|die|ein|eine)\s+/,"");}
+/* Entfernen: "entferne Dienstag Klavier spielen aus dem Wochenplan" */
+function removeIntent(q,tg,t0){
+  var N=S.cfg.name;
+  var rest=" "+q.replace(TPH," ").replace(/\b(?:entferne|entfern|entfernen|lösche|lösch|löschen|streiche|streich|streichen|bitte|doch|mal|mir|das|dies|dieses|jarvis|kannst du|aus|von|vom|raus|weg|herunter|runter|wieder|den|die|der|dem|eintrag)\b/g," ")+" ";
+  var di=-1,wd=rest.match(new RegExp("\\b"+WD+"s?\\b"));if(wd){di=DL.indexOf(wd[1]);rest=rest.replace(wd[0]," ");}
+  var words=rest.replace(/\s+/g," ").trim().split(" ").filter(function(w){return w.length>2&&!/^\d/.test(w)&&!/^(?:uhr|und|mit|ein|eine)$/.test(w);});
+  if(!words.length){say("Was soll ich entfernen, "+N+"?");return true;}
+  function hit(txt){txt=String(txt).toLowerCase();return words.every(function(w){return txt.indexOf(w)>-1||txt.indexOf(w.slice(0,Math.max(4,w.length-2)))>-1;});}
+  function doW(){var n=0;for(var d=0;d<7;d++){if(di>=0&&d!==di)continue;S.week[d]=S.week[d].filter(function(e){if(hit(e.t)){n++;return false;}return true;});}
+    S.habits=S.habits.filter(function(h){if((di<0||!h.day||h.day===DAYS[di])&&hit(h.name)){n++;return false;}return true;});return n;}
+  function doT(){var n=0;S.todos=S.todos.filter(function(x){if(hit(x.t)){n++;return false;}return true;});return n;}
+  function doM(){var n=0;S.events=S.events.filter(function(e){if(hit(e.name)){n++;return false;}return true;});return n;}
+  function doN(){var n=0;S.notes=S.notes.filter(function(x){if(hit(x)){n++;return false;}return true;});return n;}
+  var W=[doW,"dem Wochenplan"],T=[doT,"der To-Do-Liste"],M=[doM,"dem Monatsplan"],NN=[doN,"den Notizen"];
+  var order=tg==="W"?[W]:tg==="T"?[T]:tg==="M"?[M]:tg==="N"?[NN]:(di>=0?[W,T,M,NN]:[T,W,M,NN]);
+  for(var i=0;i<order.length;i++){
+    var c=order[i][0]();
+    if(c){save();render();say(cap(rc(words.join(" "),t0||q))+" wurde aus "+order[i][1]+" entfernt, "+N+".");return true;}
+  }
+  say("Ich habe nichts mit „"+words.join(" ")+"“ gefunden, "+N+".");return true;
+}
+/* Vorlesen: "was habe ich freitags vor", "was steht morgen an" */
+function dayItems(di,d){
+  var items=[],ws=new Date(wk0()).getTime(),inWeek=d.getTime()>=ws&&d.getTime()<ws+7*864e5;
+  S.habits.forEach(function(h){if(!h.day||h.day===DAYS[di])items.push({time:h.time||"",text:h.name});});
+  if(inWeek)S.week[di].forEach(function(e){if(!e.done)items.push({time:e.time||"",text:e.t});});
+  items.sort(function(a,b){return a.time&&b.time?(a.time<b.time?-1:a.time>b.time?1:0):a.time?-1:b.time?1:0;});
+  var c=d.getTime();
+  S.events.filter(function(e){return e.target>=c&&e.target<c+864e5;}).forEach(function(e){items.push({time:e.allDay?"":p2(new Date(e.target).getHours())+":"+p2(new Date(e.target).getMinutes()),text:e.name});});
+  return items.map(function(x){return (x.time?"um "+x.time+" Uhr ":"")+x.text;});
+}
+function readDay(wi,rel){
+  var N=S.cfg.name,now=new Date(),d=new Date(now),td=(now.getDay()+6)%7,di,label;
+  d.setHours(0,0,0,0);
+  if(rel){d.setDate(d.getDate()+(rel==="heute"?0:rel==="morgen"?1:2));di=(d.getDay()+6)%7;label=rel==="heute"?"Heute":rel==="morgen"?"Morgen":"Übermorgen";}
+  else{di=wi;var diff=(di-td+7)%7;d.setDate(d.getDate()+diff);label=diff===0?"Heute":"Am "+DAYS[di];}
+  var it=dayItems(di,d);
+  say(it.length?label+" steht an: "+it.join(", ")+".":label+" ist nichts eingetragen, "+N+".");
+}
+function readWeek(){
+  var N=S.cfg.name,now=new Date(),td=(now.getDay()+6)%7,out=[];
+  for(var di=td;di<7;di++){var d=new Date(now);d.setHours(0,0,0,0);d.setDate(d.getDate()+(di-td));var it=dayItems(di,d);if(it.length)out.push((di===td?"Heute":DAYS[di])+": "+it.join(", "));}
+  say(out.length?"Diese Woche steht an. "+out.join(". ")+".":"Diese Woche ist nichts eingetragen, "+N+".");
+}
+/* Verschieben: "verschiebe Essen gehen bei Oma von Freitag auf Samstag (um 19 Uhr)" */
+function moveIntent(q,t){
+  var N=S.cfg.name,s=" "+q.replace(/[,!?]+/g," ")+" ";
+  var xt=extractTime(s.trim()),newTime=xt.time;s=" "+xt.text+" ";
+  var R="(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|heute|übermorgen|morgen)";
+  function dix(w){if(w==="heute"||w==="morgen"||w==="übermorgen"){var d=new Date();d.setDate(d.getDate()+(w==="heute"?0:w==="morgen"?1:2));return (d.getDay()+6)%7;}return DL.indexOf(w);}
+  var tgt=-1,src=-1,m;
+  if((m=s.match(new RegExp(" (?:auf|zum|zu|nach|für) "+R+"s? ")))){tgt=dix(m[1]);s=s.replace(m[0]," ");}
+  if((m=s.match(new RegExp(" (?:von|vom|am|an|ab) "+R+"s? ")))){src=dix(m[1]);s=s.replace(m[0]," ");}
+  else if((m=s.match(new RegExp(" "+R+"s? ")))){src=dix(m[1]);s=s.replace(m[0]," ");}
+  var words=s.replace(TPH," ").replace(/\b(?:verschiebe|verschieb|verschieben|verlege|verleg|verlegen|schiebe|schieb|bitte|doch|mal|mir|das|dies|dieses|jarvis|kannst du|könntest du|würdest du|termin|eintrag|im|in|aus|dem|den|die|der|von|vom|auf|nach|zum|zu|für|um|uhr|am|an|ab|noch|wochenplan)\b/g," ").replace(/\s+/g," ").trim().split(" ").filter(function(w){return w.length>2&&!/^\d/.test(w);});
+  if(!words.length){say("Was soll ich verschieben, "+N+"?");return true;}
+  if(tgt<0){say("Auf welchen Tag soll ich es verschieben, "+N+"? Sag zum Beispiel: Verschiebe Essen von Freitag auf Samstag.");return true;}
+  function hit(txt){txt=String(txt).toLowerCase();return words.every(function(w){return txt.indexOf(w)>-1||txt.indexOf(w.slice(0,Math.max(4,w.length-2)))>-1;});}
+  var days=src>=0?[src]:[0,1,2,3,4,5,6],found=null;
+  for(var k=0;k<days.length&&!found;k++){var arr=S.week[days[k]];for(var j=0;j<arr.length;j++){if(hit(arr[j].t)){found={d:days[k],j:j};break;}}}
+  if(!found){
+    var isH=S.habits.some(function(h){return hit(h.name);});
+    say(isH?"Das ist eine Gewohnheit und steht jede Woche, "+N+". Entferne sie und trage sie für den neuen Tag neu ein.":"Ich habe nichts mit „"+words.join(" ")+"“ im Wochenplan gefunden, "+N+".");
+    return true;
+  }
+  var e=S.week[found.d][found.j];
+  if(found.d===tgt&&!newTime){say(e.t+" steht schon am "+DAYS[tgt]+", "+N+".");return true;}
+  S.week[found.d].splice(found.j,1);
+  if(newTime)e.time=newTime;
+  S.week[tgt].push(e);sortDay(tgt);if(found.d!==tgt)sortDay(found.d);openD[tgt]=true;save();render();
+  say(e.t+(found.d===tgt?" ist jetzt":" ist von "+DAYS[found.d]+" auf "+DAYS[tgt]+" verschoben")+(e.time?(found.d===tgt?" um ":", um ")+e.time+" Uhr":"")+", "+N+".");
+  return true;
+}
+function localIntent(t,lc){
+  var N=S.cfg.name,m;
+  var q=lc.replace(/\bto[\s-]?do\b/g,"todo").replace(/\s+/g," ").trim();
+  var tg=listTarget(q);
+  /* Verschieben */
+  if(/\b(?:verschieb\w*|verleg\w*)\b/.test(q))return moveIntent(q,t);
+  /* Entfernen */
+  if(/\b(?:entferne|entfern|entfernen|lösche|lösch|löschen|streiche|streich|streichen)\b/.test(q))return removeIntent(q,tg,t);
+  /* Vorlesen nach Tag/Woche */
+  if(/^(?:was|welche|habe|hab|steht|ist|gibt|wie|zeig|zeige|lies|sag|sage|kannst|erzähl)\b/.test(q)&&(!tg||tg==="W")&&!/wetter|nachricht|news|champions|bundesliga|spiel/.test(q)&&(/\b(?:vor|geplant|termine?|plan|programm|anliegt|ansteht|machen|tun)\b/.test(q)||/\b(?:an|los)\s*$/.test(q))){
+    var rl=q.match(/\b(heute|übermorgen|morgen)\b/),wq=q.match(new RegExp("\\b"+WD+"s?\\b"));
+    if(wq||rl){readDay(wq?DL.indexOf(wq[1]):null,rl?rl[1]:null);return true;}
+    if(/\bwoche\b/.test(q)){readWeek();return true;}
+  }
+  /* Vorlesen: "was steht auf der To-Do-Liste" */
+  if(tg&&/^(?:was|welche|zeig|lies|sag|wie|ist|sind|habe|hab|gibt|steht|stehen|kannst)\b/.test(q)){
+    if(tg==="W"){doReport();return true;}
+    if(tg==="T"){var ot=S.todos.filter(function(x){return !x.done;}).map(function(x){return x.t;});say(ot.length?"Auf deiner To-Do-Liste steht: "+ot.join(", ")+".":"Deine To-Do-Liste ist leer, "+N+".");return true;}
+    if(tg==="M"){var ev=S.events.slice(0,5).map(function(e){return e.name+", "+evLeft(e);});say(ev.length?"Im Monatsplan steht: "+ev.join("; ")+".":"Im Monatsplan sind keine Termine, "+N+".");return true;}
+    if(tg==="N"){say(S.notes.length?"In deinen Notizen steht: "+S.notes.slice(0,5).join(", ")+".":"Du hast keine Notizen, "+N+".");return true;}
+  }
+  if(tg&&/^(?:wann|wo|warum)\b/.test(q))return false;
+  var wdm=q.match(new RegExp("\\b"+WD+"(?:s?[a-zäöüß]{3,})?\\b"));
+  var vbre=/^(?:füge|fuege|trage|trag|setze|schreibe|schreib|speichere|notiere|pack|packe|mach|mache|tu|tue|leg|lege|erstelle|nimm)\b/;
+  if(!tg){
+    if(wdm&&((new RegExp("^"+WD+"(?:s?[a-zäöüß]{3,})?\\b").test(q)&&q.split(" ").length<=8&&!/\?$/.test(q))||vbre.test(q)))tg="W";
+    else if(/^(?:todo|aufgabe)\b/.test(q))tg="T";
+    else if(/^termin\b/.test(q))tg="M";
+    else if(/^notiz\b/.test(q))tg="N";
+    else return false;
+  }
+  var rest=" "+q.replace(TPH," ").replace(STOPV," ").replace(FILL," ").replace(/^\s*(?:aufgabe|termin|notiz)\b\s*:?/," ")+" ";
+  if(tg==="W"){
+    var hab=false,time="",di=(new Date().getDay()+6)%7,mt;
+    var hre=/\b(?:als gewohnheit|gewohnheit|jeden|jede woche|jede|wöchentlich|wöchentliche[rn]?|immer)\b/g;
+    if(hre.test(rest)){hab=true;rest=rest.replace(hre," ");}
+    if((mt=rest.match(/ (?:um |ab |gegen )?(\d{1,2})(?:[:.](\d{2}))? uhr(?: (\d{2}))? /))){time=p2(+mt[1])+":"+p2(mt[2]?+mt[2]:(mt[3]?+mt[3]:0));rest=rest.replace(mt[0]," ");}
+    else if((mt=rest.match(/ (?:um |ab |gegen )?(\d{1,2}):(\d{2}) /))){time=p2(+mt[1])+":"+p2(+mt[2]);rest=rest.replace(mt[0]," ");}
+    var wd2=rest.match(new RegExp("\\b"+WD+"\\b")),rel=rest.match(/\b(heute|übermorgen|morgen)\b/);
+    if(wd2){di=DL.indexOf(wd2[1]);rest=rest.replace(wd2[0]," ");}
+    else if(rel){var dd=new Date();dd.setDate(dd.getDate()+(rel[1]==="heute"?0:rel[1]==="morgen"?1:2));di=(dd.getDay()+6)%7;rest=rest.replace(rel[0]," ");}
+    else{var cm=rest.match(new RegExp("\\b"+WD+"s?(?=[a-zäöüß]{3,})"));if(cm)di=DL.indexOf(cm[1]);}
+    var text=rc(cleanName(rest),t);
+    if(!text){say("Was soll ich eintragen, "+N+"?");return true;}
+    addWeek(di,text,time,hab);
+    say(cap(text)+(hab?" ist als Gewohnheit für jeden "+DAYS[di]+(time?" um "+time+" Uhr":"")+" eingetragen, ":" steht am "+DAYS[di]+(time?" um "+time+" Uhr":"")+" im Wochenplan, ")+N+".");
+    return true;
+  }
+  if(tg==="M"){
+    var w=parseWhen(rest);if(w&&w.name)w.name=rc(w.name,t);
+    if(!w||!w.name){say("Zu welchem Datum, "+N+"? Sag zum Beispiel: Trage Zahnarzt am 3. Dezember um 14 Uhr in den Monatsplan ein.");return true;}
+    S.events.push({name:cap(w.name),target:w.ts,allDay:!w.hasTime});save();render();
+    var d2=new Date(w.ts);
+    say(cap(w.name)+" ist am "+d2.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"})+(w.hasTime?" um "+d2.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+" Uhr":"")+" im Monatsplan eingetragen, "+N+".");
+    return true;
+  }
+  var item=rc(cleanName(rest),t);
+  if(!item){say("Was soll ich eintragen, "+N+"?");return true;}
+  if(tg==="T"){S.todos.push({t:cap(item),done:false});save();render();say(cap(item)+" steht jetzt auf deiner To-Do-Liste, "+N+".");return true;}
+  S.notes.push(cap(item));save();render();say("Notiz gespeichert, "+N+".");return true;
+}
+/* Timer: "stell einen Timer auf 10 Minuten", "Timer für zehn Minuten Pizza" */
+function durTxt(min){if(min<1)return Math.round(min*60)+" Sekunden";if(min>=60&&min%60===0)return (min/60)+(min===60?" Stunde":" Stunden");return (Math.round(min*10)/10).toString().replace(".",",")+(min===1?" Minute":" Minuten");}
+function parseTimer(q){
+  if(!/\b(timer|wecker|stoppuhr)\b/.test(q))return null;
+  var NUM={ein:1,eine:1,einen:1,einer:1,zwei:2,drei:3,vier:4,fünf:5,fuenf:5,sechs:6,sieben:7,acht:8,neun:9,zehn:10,elf:11,zwölf:12,fünfzehn:15,zwanzig:20,fünfundzwanzig:25,dreißig:30,dreissig:30,vierzig:40,fünfundvierzig:45,fünfzig:50,sechzig:60};
+  var min=0,m,expr="";
+  if((m=q.match(/halbe stunde|halbstunde/))){min=30;expr=m[0];}
+  else if((m=q.match(/dreiviertel ?stunde/))){min=45;expr=m[0];}
+  else if((m=q.match(/viertel ?stunde/))){min=15;expr=m[0];}
+  else if((m=q.match(/(\d+(?:[.,]\d+)?)\s*(stunden?|std|minuten?|min|sekunden?|sek)\b/))){var n=parseFloat(m[1].replace(",","."));min=/^st/.test(m[2])?n*60:/^m/.test(m[2])?n:n/60;expr=m[0];}
+  else if((m=q.match(/\b([a-zäöüß]+)\s+(stunden?|minuten?|sekunden?)\b/))&&NUM[m[1]]!=null){var n2=NUM[m[1]];min=/^st/.test(m[2])?n2*60:/^mi/.test(m[2])?n2:n2/60;expr=m[0];}
+  var label=q.replace(expr," ").replace(/\b(?:stell|stelle|starte|mach|mache|setze|bitte|mir|mich|einen|eine|ein|timer|wecker|stoppuhr|auf|für|von|in|nach|jarvis|kannst|du)\b/g," ").replace(/\s+/g," ").trim();
+  return {min:min,label:label};
+}
+function isQuestion(q){return /^(?:wer|wie|was|wo|wann|warum|wieso|weshalb|welche[rsmn]?|wieviel|woher|wohin|wozu|kannst|kann|könnte|könntest|ist|sind|hat|haben|gibt|stimmt|erkläre|erklär|erzähl|erzähle|nenne|sag|such|suche|finde|übersetze|rechne|berechne|zeig|hilf|empfiehl|gib|lies)\b/.test(q);}
+/* Im offenen Gespräch Nebengeräusche ignorieren: nur Absichtliches weiterverarbeiten */
+function intentional(lc){
+  var q=lc.replace(/\bto[\s-]?do\b/g,"todo");
+  if(localCmdMatch(q))return true;
+  if(/\b(?:verschieb\w*|verleg\w*|entfern\w*|lösch\w*)\b/.test(q))return true;
+  return /(todo|wochenplan|wochenliste|monatsplan|monatsliste|kalender|notizblock|notizen|timer|wecker|stoppuhr|lagebericht|update)/.test(q)||/^(?:trag|trage|füge|fuege|schreib|schreibe|stell|stelle|setze|notiere|erinner|gewohnheit|notiz|aufgabe|termin|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b/.test(q)||isQuestion(q)||needsSearch(q)||S.cfg.cmds.some(function(c){return c.w&&q.indexOf(c.w)!==-1;});
+}
+/* Nur bei Fragen zu Aktuellem/Fakten braucht Gemini die Internetsuche */
+function needsSearch(lc){return /(wetter|nachricht|news|aktuell|neueste|gestern|ergebnis|spielstand|gewonnen|verloren|bundesliga|champions|tabelle|aktie|börse|\bkurs\b|preis|wer ist|wer war|wann|wo gibt|öffnungszeit|passiert|los ist|letzte|\b20\d\d\b)/.test(lc);}
+
+/* =====================================================================
+   LOKALE BEFEHLSWEICHE  –  alles hier läuft OHNE Gemini-API
+   Reihenfolge in localRouter(): Stopp → eigene Codewörter (Einstellungen)
+   → LOCAL_COMMANDS (diese Tabelle) → Listen/Termine/Notizen/Timer/Verschieben …
+   → erst ganz am Ende (handle) Gemini.
+   EIGENE LOKALE BEFEHLE ergänzen: einfach einen Eintrag in LOCAL_COMMANDS einfügen:
+     {test:/regex/ ODER function(lc){return true/false;},
+      run:function(t,lc,m){ …etwas tun…; say("Antwort"); return true; }}
+   run gibt true zurück = erledigt. false = weiter prüfen (sauberer Rückfall).
+   ===================================================================== */
+var GUARD_ACTIONS=true; /* true: Eintrags-/Lösch-Wünsche, die nicht verstanden wurden, gehen NICHT an Gemini (Gemini kann deine Listen nicht ändern). false: auch diese gehen an Gemini. */
+function numDe(x){return x.replace(/(\d)\.(\d{3})(?!\d)/g,"$1$2").replace(/(\d)\.(\d{3})(?!\d)/g,"$1$2").replace(/,/g,".");}
+function fmtNum(n){return n.toLocaleString("de-DE",{maximumFractionDigits:6});}
+/* Rechnen: "Was ist 145 mal 12", "Rechne 2500 durch 4", "15% von 240", "48 + 75", "Wurzel aus 144" → Text oder null */
+function calcLocal(lc){
+  var q=" "+lc.replace(/[?!]+/g," ").replace(/\s+/g," ").trim()+" ";
+  var pre=/^ (?:jarvis )?(?:was ist|was sind|was ergibt|wie viel ist|wie viel sind|wie viel ergibt|wieviel ist|wieviel sind|wieviel ergibt|wie viele sind|rechne|berechne|errechne|kannst du (?:mir )?(?:mal )?(?:bitte )?(?:ausrechnen|rechnen|berechnen)) /;
+  var body=" "+q.replace(pre," ").replace(/\b(?:bitte|mal|mir|aus|doch|ungefähr)\b(?!\s*\d)/g," ").replace(/\s+/g," ").trim()+" ";
+  var orig=body.trim(),m;
+  if((m=body.match(/^ ?([\d.,]+)\s*(?:%|prozent)\s+von\s+([\d.,]+) ?$/))){
+    var p=parseFloat(numDe(m[1])),v=parseFloat(numDe(m[2]));
+    if(isFinite(p)&&isFinite(v))return fmtNum(p)+" Prozent von "+fmtNum(v)+" sind "+fmtNum(Math.round(p*v/100*1e6)/1e6)+".";
+  }
+  if((m=body.match(/^ ?(?:die )?wurzel (?:aus|von) ([\d.,]+) ?$/))){var w=parseFloat(numDe(m[1]));if(isFinite(w)&&w>=0)return "Die Wurzel aus "+fmtNum(w)+" ist "+fmtNum(Math.round(Math.sqrt(w)*1e6)/1e6)+".";}
+  var ex=body.replace(/\b(?:geteilt durch|dividiert durch|durch)\b/g," / ").replace(/\b(?:multipliziert mit|mal)\b/g," * ").replace(/(\d)\s*[x×]\s*(?=\d)/g,"$1 * ").replace(/\bplus\b/g," + ").replace(/\bminus\b/g," - ").replace(/\bhoch\b/g," ** ");
+  ex=numDe(ex).replace(/\s+/g," ").trim();
+  if(!/^[\d\s+\-*\/().]+$/.test(ex)||!/\d\s*(?:\*\*|[+\-*\/])\s*[\d(]/.test(ex)||/\d{4}-\d{2}-\d{2}/.test(ex)||/\*{3,}/.test(ex))return null;
+  var r;try{r=Function('"use strict";return ('+ex+')')();}catch(e){return null;}
+  if(typeof r!=="number")return null;
+  if(!isFinite(r))return /\/\s*0(?![\d.])/.test(ex)?"Durch null kann man nicht teilen.":null;
+  return orig+" ist "+fmtNum(Math.round(r*1e6)/1e6)+".";
+}
+function tod(){var h=new Date().getHours();return h<11?"Guten Morgen":h<18?"Guten Tag":"Guten Abend";}
+var NM="(?:[,\\s]+(?:jarvis|capo|chef|\\w+))?[.!?\\s]*$";
+var LOCAL_COMMANDS=[
+  /* Uhrzeit & Datum */
+  {test:/wie\s?viel uhr|wie sp(?:ä|ae)t|uhrzeit/,run:function(){say("Es ist "+new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+" Uhr, "+S.cfg.name+".");return true;}},
+  {test:/welcher tag|welches datum|der wievielte|den wievielten|welcher wochentag|welchen tag haben wir/,run:function(){say("Heute ist "+new Date().toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long",year:"numeric"})+", "+S.cfg.name+".");return true;}},
+  /* Begrüßung & Smalltalk */
+  {test:new RegExp("^(?:jarvis[,\\s]+)?(?:guten (?:morgen|tag|abend)|gute nacht)"+NM),run:function(t,lc){say(/nacht/.test(lc)?"Gute Nacht, "+S.cfg.name+".":tod()+", "+S.cfg.name+". Wie kann ich helfen?");return true;}},
+  {test:new RegExp("^(?:jarvis[,\\s]+)?(?:hallo|hi|hey|moin|servus|huhu)"+NM),run:function(){say("Hallo "+S.cfg.name+", wie kann ich helfen?");return true;}},
+  {test:new RegExp("^(?:jarvis[,\\s]+)?(?:danke|dankeschön|danke schön|vielen dank|besten dank|danke dir)"+NM),run:function(){say("Gern geschehen, "+S.cfg.name+".");return true;}},
+  {test:new RegExp("^(?:jarvis[,\\s]+)?(?:tschüss|tschüs|tschau|ciao|bis später|bis bald|bis morgen|auf wiedersehen|bye)"+NM),run:function(){say("Bis später, "+S.cfg.name+".");return true;}},
+  {test:/wie geht(?:'?s| es) (?:dir|ihnen)|alles gut bei dir/,run:function(){say("Mir geht es bestens, danke der Nachfrage. Wie kann ich helfen, "+S.cfg.name+"?");return true;}},
+  {test:/^(?:jarvis[,\s]+)?(?:wer bist du|wie heißt du|stell dich vor)/,run:function(){say("Ich bin Jarvis, dein persönlicher Assistent, "+S.cfg.name+".");return true;}},
+  {test:/^(?:jarvis[,\s]+)?(?:was kannst du|hilfe\b|was sind deine funktionen)/,run:function(){say("Ich verwalte deinen Wochenplan, Monatsplan, deine To-Do-Liste und Notizen, stelle Timer, rechne, lese Fotos und Dateien und beantworte Fragen über das Internet, "+S.cfg.name+".");return true;}},
+  {test:/^(?:jarvis[,\s]+)?(?:hörst du mich|kannst du mich hören|bist du da|bist du wach)/,run:function(){say("Ja, ich höre dich, "+S.cfg.name+".");return true;}},
+  {test:new RegExp("^(?:ok|okay|ja|nein|gut|super|alles klar|genau|stimmt|prima|cool|perfekt|passt)"+NM),run:function(){say("Alles klar, "+S.cfg.name+".");return true;}},
+  /* Erinnerung: "Erinnere mich in 30 Sekunden (an …)" = lokaler Timer */
+  {test:/\berinner\w*\s+mich\b/,run:function(t,lc){var tm=parseTimer(lc.replace(/\berinner\w*\b/,"timer"));if(!tm||!tm.min)return false;var lab=rc(tm.label.replace(/^an\s+/,""),t);startTimer(tm.min,lab?"für "+lab:"");say("Ich erinnere dich in "+durTxt(tm.min)+(lab?" an "+lab:"")+", "+S.cfg.name+".");return true;}},
+  /* Rechnen */
+  {test:function(lc){return calcLocal(lc);},run:function(t,lc){var r=calcLocal(lc);if(!r)return false;say(r);return true;}}
+  /* ← hier eigene lokale Befehle ergänzen (Komma davor nicht vergessen) */
+];
+function localCmdMatch(lc){for(var i=0;i<LOCAL_COMMANDS.length;i++){var c=LOCAL_COMMANDS[i];if(typeof c.test==="function"?c.test(lc):c.test.test(lc))return true;}return false;}
+
+/* Lokale Befehlsweiche: gibt "GEMINI" zurück, wenn kein lokaler Befehl gegriffen hat */
+async function localRouter(raw){
+  var t=raw.trim(),lc=t.toLowerCase(),m,N=S.cfg.name;
+  log(t,"me");
+  if(/^(?:jarvis[,\s]+)?(?:stopp|stop|halt|abbrechen)\s*[.!]?$/.test(lc)){stopSpeak();setState("off",idleText());micResume();return;}
+  for(var ci=0;ci<S.cfg.cmds.length;ci++){var c=S.cfg.cmds[ci];if(c.w&&lc.indexOf(c.w)!==-1)return runCmd(c);}
+  for(var li2=0;li2<LOCAL_COMMANDS.length;li2++){var lcmd=LOCAL_COMMANDS[li2],mm=(typeof lcmd.test==="function")?lcmd.test(lc):lc.match(lcmd.test);if(mm&&lcmd.run(t,lc,mm)!==false)return;}
+  if(/update/.test(lc))return runUpdate({speak:true,log:true});
+  if(/lagebericht/.test(lc))return doReport();
+
+  var tmr=parseTimer(lc);
+  if(tmr){
+    if(!tmr.min){say("Wie viele Minuten soll der Timer laufen, "+N+"?");return;}
+    startTimer(tmr.min,tmr.label);say("Timer"+(tmr.label?" "+tmr.label:"")+" für "+durTxt(tmr.min)+" läuft, "+N+".");return;
+  }
+  if(att&&/\b(datei|foto|bild|anhang)\b/.test(lc)&&/\b(entfern\w*|lösch\w*|schließ\w*|vergiss\w*|weg)\b/.test(lc)){att=null;showAtt();return say("Anhang entfernt, "+N+".");}
+  if(/(sprachausgabe|stimme)\s+(aus|an|ein)\b|\b(sei still|sei leise|sprich nicht mehr|rede nicht mehr|sprich wieder|rede wieder|sprich mit mir|rede mit mir)\b/.test(lc)){
+    var off=/\b(aus|still|leise|nicht mehr)\b/.test(lc);
+    S.cfg.speak=!off;save();
+    if(off){stopSpeak();setState("off",idleText());log("Sprachausgabe aus – ich antworte nur noch im Textfeld.","ai");return;}
+    return say("Sprachausgabe ist wieder an, "+N+".");
+  }
+  if(localIntent(t,lc))return;
+  var dn="(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)",vb="(?:trag|trage|füge|fuege|setze|schreib)";
+  function addDay(dw,txt){
+    txt=txt.replace(/\s+(?:ein|hinzu|eintragen)$/,"").trim();if(!txt)return false;
+    var di=DL.indexOf(dw);addWeek(di,txt,"",false);
+    say(cap(txt)+" für "+DAYS[di]+" eingetragen, "+N+".");return true;
+  }
+  if((m=lc.match(new RegExp("^"+dn+"\\s+(.+)$")))&&m[2].split(/\s+/).length<=5&&!/\?$/.test(lc)){if(addDay(m[1],m[2]))return;}
+  if((m=lc.match(new RegExp("^"+vb+"\\s+"+dn+"\\s+(.+)$")))){if(addDay(m[1],m[2]))return;}
+  if((m=lc.match(new RegExp("^"+vb+"\\s+(.+?)\\s+"+dn+"(?:\\s+(?:ein|hinzu))?$")))){if(addDay(m[2],m[1]))return;}
+  if((m=lc.match(/(?:füge|trage|setze)\s+(.+?)\s+(?:am|für|für den)\s+(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)/))){
+    var dIdx=DL.indexOf(m[2]);addWeek(dIdx,m[1],"",false);
+    return say(cap(m[1])+" für "+DAYS[dIdx]+" eingetragen, "+N+".");
+  }
+  if((m=lc.match(/^(?:to-?do|aufgabe)\s*[:]?\s*(.+)$/))){S.todos.push({t:cap(m[1]),done:false});save();render();return say("Aufgabe gespeichert.");}
+  if((m=lc.match(/^gewohnheit\s+(.+?)(?:\s+(?:am|jeden)\s+(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag))?$/))){
+    var hd=m[2]?DAYS[DL.indexOf(m[2])]:"";
+    S.habits.push({name:cap(m[1]),day:hd});save();render();
+    return say(cap(m[1])+" als Gewohnheit "+(hd?"für "+hd:"für jeden Tag")+" gespeichert, "+N+".");
+  }
+  if((m=lc.match(/(?:notiz|schreib auf)\s*[:]?\s*(.+)$/))){S.notes.push(cap(m[1]));save();render();return say("Notiz gespeichert.");}
+  /* Eintrags-Wünsche, die nicht verstanden wurden, gehen NICHT ans Internet (sonst behauptet Gemini fälschlich, es sei eingetragen) */
+  if(GUARD_ACTIONS&&/\b(eintragen|eintrag|trag|trage|füge|fuege|hinzufügen|hinzu|speicher\w*|notier\w*|lösch\w*|entfern\w*|abhaken)\b|\b(to[\s-]?do|monatsplan|wochenplan|aufgabenliste)\b/.test(lc))
+    return say("Das habe ich nicht verstanden, "+N+". Sag zum Beispiel: Trage Milch in die To-Do-Liste ein. Oder: Trage Zahnarzt am 3. Dezember um 14 Uhr in den Monatsplan ein.");
+  return "GEMINI"; /* nichts Lokales gegriffen → offene Frage → Gemini */
+}
+/* ===== Eingabeverarbeitung: erst lokale Weiche, nur dann Gemini ===== */
+async function handle(raw){
+  var r=await localRouter(raw);
+  if(r==="GEMINI")return askChat(raw.trim());
+}
+$("f").onsubmit=function(ev){ev.preventDefault();ensureAC();unlockAudio();var v=$("inp").value.trim();if(!v)return;$("inp").value="";handle(v);};
+
+/* ---------- Einstellungen ---------- */
+var GV=["Kore","Puck","Charon","Fenrir","Aoede","Zephyr","Leda","Orus","Callirrhoe","Sulafat"].map(function(n){return [n,n];});
+var FL=[
+  ["wake","Aktivierungswort","text"],
+  ["codes","Weitere Aktivierungswörter (mit Komma trennen)","text"],
+  ["reply","Antwort auf Aktivierungswort","text"],
+  ["name","Anrede","text"],
+  ["engine","Stimm-Engine","select",[["device","Gerät (schnell)"],["gemini","Gemini (natürlicher, braucht Schlüssel)"]]],
+  ["gvoice","Gemini-Stimme","select",GV],
+  ["voice","Gerätestimme (Auswahl hängt vom Gerät ab)","voice"],
+  ["rate","Sprechgeschwindigkeit (0,7 – 1,4)","number",0.7,1.4,0.1],
+  ["pitch","Stimmhöhe (0,5 – 2)","number",0.5,2,0.1],
+  ["color","Farbe","color"],
+  ["gkey","Google-Gemini-Schlüssel","password"],
+  ["gmodel","Gemini-Modell","text"],
+  ["gtts","Gemini-Sprachmodell","text"],
+  ["city","Ort für Wetter","text"],
+  ["autoh","Automatischer Lagebericht ab (Uhr)","number",0,23,1],
+  ["convo","Gespräch bleibt offen (Sekunden, 0 = aus)","number",0,300,5]
+];
+/* =====================================================================
+   GERÄTE-SYNC (iPad ⇄ Handy) über einen privaten GitHub-Gist
+   - Es werden nur deine Listen abgeglichen: Wochenplan, Gewohnheiten, To-Dos, Monatsplan, Notizen.
+   - Einstellungen, Stimme und Gemini-Schlüssel bleiben pro Gerät.
+   - Der GitHub-Token steht nur im Browser (localStorage), NIE in dieser Datei.
+   - Neuere Änderung gewinnt (Zeitstempel). Abgleich: nach jeder Änderung, beim Öffnen, alle 30 s.
+   ===================================================================== */
+function lget(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+function lset(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+function ghTok(){return (lget("jarvis-gh")||"").replace(/[^A-Za-z0-9_\-]/g,"");}
+function ghGist(){return lget("jarvis-gist")||"";}
+function packData(){return {week:S.week,notes:S.notes,habits:S.habits,todos:S.todos,events:S.events,hdone:S.hdone};}
+function setSyncMsg(m){SYNC.msg=m+" ("+new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+")";}
+function syncStatusText(){return ghTok()&&ghGist()?"Verbunden"+(SYNC.msg?" · "+SYNC.msg:""):"Nicht verbunden";}
+function syncErr(e){var st=e&&e.status;return st===401?"Token ungültig oder abgelaufen":st===403?"Zugriff verweigert oder Limit erreicht":st===404?"Gist nicht gefunden":"keine Verbindung";}
+async function gh(method,path,body){
+  var r=await fetch("https://api.github.com"+path,{method:method,headers:{"Authorization":"Bearer "+ghTok(),"Accept":"application/vnd.github+json","Content-Type":"application/json"},body:body?JSON.stringify(body):undefined,cache:"no-store"});
+  if(!r.ok){var e=new Error("HTTP "+r.status);e.status=r.status;throw e;}
+  return r.json();
+}
+async function readGist(id){
+  var g=await gh("GET","/gists/"+id),f=g.files&&g.files["jarvis.json"];
+  if(!f){var e=new Error("kein jarvis.json");e.status=404;throw e;}
+  var txt=f.truncated?await (await fetch(f.raw_url)).text():f.content;
+  return JSON.parse(txt);
+}
+function applyData(d,ts){
+  lset("jarvis-backup",JSON.stringify(packData())); /* Sicherung der bisherigen lokalen Listen */
+  SYNC.applying=true;
+  if(Array.isArray(d.week)&&d.week.length===7)S.week=d.week.map(function(day){return (day||[]).map(function(x){return typeof x==="string"?{t:x,done:false}:x;});});
+  ["notes","habits","todos","events"].forEach(function(k){if(Array.isArray(d[k]))S[k]=d[k];});
+  if(d.hdone&&typeof d.hdone==="object")S.hdone=d.hdone;
+  S.ts=ts;lset("jarvis-v5",JSON.stringify(S));lset("jarvis-rts",String(ts));lset("jarvis-dirty","");
+  SYNC.applying=false;
+  render();
+}
+async function pushLocal(){
+  var ts=Math.max(S.ts||0,(+lget("jarvis-rts")||0)+1,Date.now()); /* immer größer als der letzte bekannte Stand */
+  if(ts>Date.now()+864e5)ts=(+lget("jarvis-rts")||0)+1;
+  await gh("PATCH","/gists/"+ghGist(),{files:{"jarvis.json":{content:JSON.stringify({ts:ts,data:packData()})}}});
+  lset("jarvis-rts",String(ts));lset("jarvis-dirty","");
+}
+/* Verbinden: vorhandenen Gist finden (anderes Gerät) oder neuen privaten Gist anlegen */
+async function connectSync(){
+  if(!ghTok())return "Bitte zuerst den GitHub-Token eintragen.";
+  try{
+    var list=await gh("GET","/gists?per_page=100"),found=null;
+    for(var i=0;i<list.length;i++){if(list[i].description==="Jarvis Daten"&&list[i].files&&list[i].files["jarvis.json"]){found=list[i];break;}}
+    if(found){
+      lset("jarvis-gist",found.id);
+      var R=await readGist(found.id);applyData(R.data||{},R.ts||Date.now());
+      setSyncMsg("Daten geladen");return "Verbunden. Die Daten vom anderen Gerät wurden geladen (deine bisherigen lokalen Listen liegen als Sicherung im Browser).";
+    }
+    var ts=S.ts||Date.now();S.ts=ts;lset("jarvis-v5",JSON.stringify(S));
+    var c=await gh("POST","/gists",{description:"Jarvis Daten",public:false,files:{"jarvis.json":{content:JSON.stringify({ts:ts,data:packData()})}}});
+    lset("jarvis-gist",c.id);lset("jarvis-rts",String(ts));lset("jarvis-dirty","");
+    setSyncMsg("Gist angelegt");return "Verbunden. Ein privater Gist wurde angelegt – auf dem anderen Gerät jetzt denselben Token eintragen und „Verbinden“ tippen.";
+  }catch(e){return "Fehler: "+syncErr(e);}
+}
+async function syncNow(){
+  if(!ghTok()||!ghGist()||SYNC.applying)return;
+  if(SYNC.busy){SYNC.again=true;return;}
+  SYNC.busy=true;
+  try{
+    var R=await readGist(ghGist()),rts=+lget("jarvis-rts")||0,remoteChanged=(R.ts||0)!==rts,localDirty=!!lget("jarvis-dirty");
+    if(remoteChanged&&(!localDirty||(R.ts||0)>=S.ts)){
+      if(editEv<0){applyData(R.data||{},R.ts||Date.now());setSyncMsg("Daten vom anderen Gerät übernommen");}
+    }else if(localDirty){
+      await pushLocal();setSyncMsg("Gespeichert");
+    }
+  }catch(e){setSyncMsg("Fehler: "+syncErr(e));}
+  SYNC.busy=false;
+  if(SYNC.again){SYNC.again=false;syncSoon();}
+}
+function syncSoon(){if(!ghTok()||!ghGist())return;clearTimeout(SYNC.timer);SYNC.timer=setTimeout(syncNow,1500);}
+
+function cmdSection(fl){
+  var ch=mk("div",null,"row");ch.appendChild(mk("label","Eigene Codewörter & Aktionen"));
+  var cl=mk("ul");ch.appendChild(cl);
+  function draw(){
+    cl.innerHTML="";
+    S.cfg.cmds.forEach(function(c,i){
+      var li=mk("li",c.w+" → "+ACT[c.a]+(c.p?": "+(c.a==="page"?PAGES[c.p]:c.p):""));
+      var x=mk("button","×","x");x.onclick=function(){S.cfg.cmds.splice(i,1);save();draw();};li.appendChild(x);cl.appendChild(li);
+    });
+    if(!S.cfg.cmds.length)cl.appendChild(mk("li","Noch keine eigenen Codewörter","empty"));
+  }
+  draw();
+  var w=mk("input");w.placeholder="Codewort (z. B. guten morgen)";w.autocomplete="off";
+  var a=mk("select");Object.keys(ACT).forEach(function(k){a.appendChild(Object.assign(mk("option",ACT[k]),{value:k}));});
+  var ph=mk("div",null,"fr"),pcn=null;
+  function mkParam(k){
+    var e=null;
+    if(k==="page"){e=mk("select");Object.keys(PAGES).forEach(function(p){e.appendChild(Object.assign(mk("option",PAGES[p]),{value:p}));});}
+    else if(k==="timer"){e=mk("input");e.type="number";e.min="1";e.placeholder="Minuten";}
+    else if(k==="say"){e=mk("input");e.placeholder="Was soll Jarvis sagen?";}
+    else if(k==="ask"){e=mk("input");e.placeholder="Frage / Auftrag an Gemini";}
+    return e;
+  }
+  function setP(){ph.innerHTML="";pcn=mkParam(a.value);if(pcn)ph.appendChild(pcn);}
+  a.onchange=setP;setP();
+  var add=mk("button","Hinzufügen","go");add.type="button";
+  add.onclick=function(){
+    var word=w.value.trim().toLowerCase();if(!word)return;
+    var p=pcn?pcn.value.trim():"";
+    if((a.value==="say"||a.value==="ask"||a.value==="timer")&&!p)return;
+    S.cfg.cmds.push({w:word,a:a.value,p:p});save();w.value="";if(pcn&&pcn.tagName==="INPUT")pcn.value="";draw();
+  };
+  var f1=mk("div",null,"fr");f1.appendChild(w);var f2=mk("div",null,"fr");f2.appendChild(a);
+  var f3=mk("div",null,"fr");f3.appendChild(add);
+  ch.appendChild(f1);ch.appendChild(f2);ch.appendChild(ph);ch.appendChild(f3);
+  ch.appendChild(mk("p","Beim Sprechen löst das Codewort die Aktion direkt aus – ohne „Jarvis“. Getippt geht es auch.","hint"));
+  fl.appendChild(ch);
+}
+async function testKey(){
+  var k=gkey();if(!k)return "Kein Schlüssel eingetragen.";
+  var info=" (Schlüssel beginnt mit „"+k.slice(0,3)+"“, "+k.length+" Zeichen)";
+  var ms=[S.cfg.gmodel,"gemini-flash-latest","gemini-3.5-flash","gemini-flash-lite-latest"].filter(function(m,i,a){return m&&a.indexOf(m)===i;});
+  var over=false;
+  for(var i=0;i<ms.length;i++){
+    var r;
+    try{r=await gfetch(encodeURIComponent(ms[i])+":generateContent",{contents:[{parts:[{text:"Antworte nur mit: ok"}]}],generationConfig:{maxOutputTokens:50}});}
+    catch(e){return "✗ Keine Verbindung zu Google (Internet oder Blockierung).";}
+    if(r.ok){if(S.cfg.gmodel!==ms[i]){S.cfg.gmodel=ms[i];save();}return "✓ Schlüssel funktioniert (Modell "+ms[i]+").";}
+    var msg="";try{var ej=await r.json();msg=(ej.error&&ej.error.message)?ej.error.message.slice(0,160):"";}catch(e){}
+    lastErr=errHint(r.status,msg);
+    if(r.status>=500)over=true;
+    if(r.status!==404&&r.status<500)return "✗ "+lastErr+info;
+  }
+  if(over)return "✓ Schlüssel wird akzeptiert, aber Google ist gerade überlastet (503). In ein paar Minuten nochmal testen.";
+  return "✗ "+lastErr+info;
+}
+function keyTest(){
+  var r=mk("div",null,"row"),b=mk("button","Schlüssel testen","go"),o=mk("div","","hint");
+  b.type="button";o.style.fontSize="15px";o.style.overflowWrap="anywhere";
+  b.onclick=async function(){o.textContent="Teste …";o.textContent=await testKey();};
+  r.appendChild(b);r.appendChild(o);return r;
+}
+$("gear").onclick=function(){
+  var fl=$("fields");fl.innerHTML="";
+  var sp=mk("div",null,"row"),slb=mk("label",null),scb=mk("input");
+  scb.type="checkbox";scb.checked=S.cfg.speak!==false;
+  scb.style.cssText="flex:0 0 auto;width:20px;height:20px;margin-right:8px";
+  slb.style.cssText="color:var(--text);font-size:16px;display:flex;align-items:center;padding:4px 0";
+  scb.onchange=function(){S.cfg.speak=scb.checked;save();if(!scb.checked){stopSpeak();setState("off",idleText());}else{ensureAC();unlockAudio();say("Sprachausgabe ist an, "+S.cfg.name+".",{nolog:true});}};
+  slb.appendChild(scb);slb.appendChild(document.createTextNode("Sprachausgabe: Jarvis spricht mit mir (aus = nur Text)"));
+  sp.appendChild(slb);
+  var tb=mk("button","Ton testen","sec");tb.type="button";
+  tb.onclick=function(){ensureAC();unlockAudio();if(S.cfg.speak!==false)say("Hallo "+S.cfg.name+", hörst du mich?",{nolog:true});else log("Die Sprachausgabe ist aus.","ai");};
+  sp.appendChild(tb);fl.appendChild(sp);
+  var sm=mk("div",null,"row"),mlb=mk("label",null),mcb=mk("input");
+  mcb.type="checkbox";mcb.checked=S.cfg.stopmic!==false;
+  mcb.style.cssText="flex:0 0 auto;width:20px;height:20px;margin-right:8px";
+  mlb.style.cssText="color:var(--text);font-size:16px;display:flex;align-items:center;padding:4px 0";
+  mcb.onchange=function(){S.cfg.stopmic=mcb.checked;save();};
+  mlb.appendChild(mcb);mlb.appendChild(document.createTextNode("Mit „Stopp“ unterbrechen (Mikrofon bleibt an, während Jarvis spricht)"));
+  sm.appendChild(mlb);fl.appendChild(sm);
+  FL.forEach(function(f){
+    var r=mk("div",null,"row"),l=mk("label",f[1]),i;
+    if(f[2]==="voice"){
+      i=mk("select");
+      voiceFill=function(){
+        i.innerHTML="";
+        i.appendChild(Object.assign(mk("option","Automatisch (beste deutsche)"),{value:""}));
+        var all=allVoices(),de=all.filter(function(v){return /^de/i.test(v.lang);}),other=all.filter(function(v){return !/^de/i.test(v.lang);});
+        function grp(label,list){if(!list.length)return;var g=document.createElement("optgroup");g.label=label;
+          list.forEach(function(v){g.appendChild(Object.assign(mk("option",v.name+" ("+v.lang+")"),{value:v.name}));});i.appendChild(g);}
+        grp("Deutsch",de);grp("Weitere Sprachen",other);
+        i.value=S.cfg.voice||"";
+      };
+      voiceFill();
+    }else if(f[2]==="select"){
+      i=mk("select");
+      f[3].forEach(function(o){i.appendChild(Object.assign(mk("option",o[1]),{value:o[0]}));});
+      i.value=S.cfg[f[0]];
+    }else{
+      i=mk("input");i.type=f[2];
+      if(f[0]==="gkey")i.value=gkey();
+      else i.value=S.cfg[f[0]]==null?"":S.cfg[f[0]];
+      if(f[2]==="number"){i.min=f[3];i.max=f[4];i.step=f[5];}
+      if(f[2]==="text"||f[2]==="password")i.autocomplete="off";
+    }
+    i.id="c-"+f[0];
+    i.onchange=function(){
+      if(f[0]==="gkey"){var ck=cleanKey(i.value);i.value=ck;try{localStorage.setItem("jarvis-gkey",ck);}catch(e){}return;}
+      var val;
+      if(f[2]==="number"){val=parseFloat(String(i.value).replace(",","."));if(isNaN(val))val=DEF[f[0]];val=Math.min(f[4],Math.max(f[3],val));i.value=val;}
+      else if(f[2]==="select"||f[2]==="voice"||f[0]==="codes"||f[0]==="city"){val=i.value.trim();}
+      else{val=i.value.trim()||DEF[f[0]];}
+      S.cfg[f[0]]=val;save();pv();render();setState("off",idleText());
+      if(f[0]==="voice"||f[0]==="engine"||f[0]==="gvoice"||f[0]==="rate"||f[0]==="pitch"){ensureAC();say("Hallo "+S.cfg.name+", so klinge ich.",{nolog:true});}
+    };
+    r.appendChild(l);r.appendChild(i);fl.appendChild(r);
+    if(f[0]==="gkey")fl.appendChild(keyTest());
+  });
+  var bh=mk("div",null,"row"),lb=mk("label",null),cb2=mk("input");
+  cb2.type="checkbox";cb2.checked=!!S.cfg.auto;
+  cb2.style.cssText="flex:0 0 auto;width:20px;height:20px;margin-right:8px";
+  lb.style.cssText="color:var(--text);font-size:16px;display:flex;align-items:center;padding:4px 0";
+  cb2.onchange=function(){S.cfg.auto=cb2.checked;save();};
+  lb.appendChild(cb2);lb.appendChild(document.createTextNode("Lagebericht beim ersten Öffnen am Tag"));
+  bh.appendChild(lb);fl.appendChild(bh);
+  /* Geräte-Sync */
+  var sy=mk("div",null,"row");sy.appendChild(mk("label","Geräte-Sync (iPad ⇄ Handy) über privaten GitHub-Gist"));
+  var ti=mk("input");ti.type="password";ti.placeholder="GitHub-Token (nur Recht „gist“)";ti.autocomplete="off";ti.value=ghTok();
+  ti.onchange=function(){var v=ti.value.replace(/[^A-Za-z0-9_\-]/g,"");ti.value=v;lset("jarvis-gh",v);};
+  var sbt=mk("button","Verbinden & synchronisieren","go");sbt.type="button";
+  var so=mk("div","","hint");so.style.fontSize="15px";so.style.overflowWrap="anywhere";so.textContent=syncStatusText();
+  sbt.onclick=async function(){ti.onchange();so.textContent="Verbinde …";so.textContent=await connectSync();};
+  var sdt=mk("button","Sync trennen","sec");sdt.type="button";
+  sdt.onclick=function(){try{localStorage.removeItem("jarvis-gh");localStorage.removeItem("jarvis-gist");localStorage.removeItem("jarvis-rts");}catch(e){}ti.value="";SYNC.msg="";so.textContent="Sync getrennt.";};
+  sy.appendChild(ti);sy.appendChild(sbt);sy.appendChild(sdt);sy.appendChild(so);
+  sy.appendChild(mk("p","Token erstellen: github.com/settings/tokens/new?scopes=gist&description=Jarvis (klassischer Token, nur Recht „gist“). Auf jedem Gerät denselben Token eintragen und „Verbinden“ tippen – zuerst auf dem Gerät mit den meisten Daten.","hint"));
+  fl.appendChild(sy);
+  cmdSection(fl);
+  $("dlg").showModal();
+};
+$("ok").onclick=function(){$("dlg").close();};
+
+/* ---------- Takt & Start ---------- */
+var tc=0;
+setInterval(function(){
+  var d=new Date();tc++;
+  $("today-header").textContent=d.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"});
+  $("clock").textContent=d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
+  $("dat").textContent=d.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  checkDailyReset();
+  if(purgeEvents()&&editEv<0)render();
+  if(tc%30===0&&editEv<0)renderEv();
+  autoBrief();
+},1000);
+
+setState("off",idleText());
+render();
+autoBrief();
+setInterval(function(){if(!document.hidden)syncNow();},30000);
+document.addEventListener("visibilitychange",function(){if(!document.hidden)syncNow();});
+syncNow();
+})();
+</script>
+</body>
+</html>
