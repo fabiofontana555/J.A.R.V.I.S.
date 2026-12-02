@@ -192,7 +192,7 @@ var S={ts:0,cfg:{},week:[[],[],[],[],[],[],[]],notes:[],habits:[],todos:[],event
 
 try{var r0=localStorage.getItem("jarvis-v5");if(r0)S=JSON.parse(r0);}catch(e){}
 function fix(){
-  S.notes=S.notes||[];S.habits=S.habits||[];S.todos=S.todos||[];S.events=S.events||[];S.hdone=S.hdone||{};
+  S.notes=S.notes||[];S.habits=S.habits||[];S.todos=S.todos||[];S.events=S.events||[];S.hdone=S.hdone||{};S.order=S.order||{};
   if(!S.ts&&!S.habits.length){S.habits=[{name:"Fussball Training",day:"Montag"},{name:"Fussball Match",day:"Samstag"}];}
   S.cfg=Object.assign({},DEF,S.cfg||{});
   S.cfg.cmds=Array.isArray(S.cfg.cmds)?S.cfg.cmds:[];
@@ -268,10 +268,58 @@ function sortDay(i){
   a.sort(function(x,y){var tx=x[0].time,ty=y[0].time;if(tx&&ty)return tx<ty?-1:tx>ty?1:x[1]-y[1];if(tx)return -1;if(ty)return 1;return x[1]-y[1];});
   S.week[i]=a.map(function(p){return p[0];});
 }
-function addWeek(i,text,time,hab){
+/* ---------- Eigene Reihenfolge pro Tag (↑ ↓ oder Sprache „auf Platz 1“) ---------- */
+var ORDW={"erster":1,"erste":1,"ersten":1,"zweiter":2,"zweite":2,"zweiten":2,"dritter":3,"dritte":3,"dritten":3,"vierter":4,"vierte":4,"vierten":4,"fünfter":5,"fünfte":5,"fünften":5,"sechster":6,"sechste":6,"siebter":7,"siebte":7,"achter":8,"achte":8,"neunter":9,"neunte":9,"zehnter":10,"zehnte":10};
+var CARD={"eins":1,"ein":1,"zwei":2,"drei":3,"vier":4,"fünf":5,"sechs":6,"sieben":7,"acht":8,"neun":9,"zehn":10};
+/* liest "auf Platz 1", "an zweiter Stelle", "ganz oben", "ganz unten" … aus einem Satz (Kleinbuchstaben, Leerzeichen außen) */
+function takePos(s){
+  var m,pos=null;
+  if((m=s.match(/ (?:auf |an |als |an der )?(?:platz|position|stelle|nummer)\s+(\d{1,2}|eins|ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn) /))){pos=/^\d/.test(m[1])?+m[1]:CARD[m[1]];}
+  else if((m=s.match(/ (?:auf |an |als |an der )?(erster|erste|ersten|zweiter|zweite|zweiten|dritter|dritte|dritten|vierter|vierte|vierten|fünfter|fünfte|fünften|sechster|sechste|siebter|siebte|achter|achte|neunter|neunte|zehnter|zehnte)\s+(?:platz|position|stelle) /))){pos=ORDW[m[1]];}
+  else if((m=s.match(/ (?:ganz oben|ganz vorne|ganz nach oben|nach ganz oben|nach oben|als erstes|an erster stelle) /))){pos=1;}
+  else if((m=s.match(/ (?:ganz unten|ganz nach unten|nach ganz unten|nach unten|am ende|ans ende|zuletzt|als letztes|an letzter stelle) /))){pos="end";}
+  if(m)s=s.replace(m[0]," ");
+  return {pos:pos,s:s};
+}
+function itemKey(it){return it.k==="h"?"h|"+it.h.id:"e|"+it.e.id;}
+/* Reihenfolge eines Tages: eigene Reihenfolge, sonst nach Uhrzeit */
+function orderedItems(i){
+  var d=DAYS[i],items=[];
+  S.habits.forEach(function(h){if(!h.id)h.id=uid();if(h.day&&h.day!==d)return;items.push({k:"h",h:h,time:h.time||"",text:h.name});});
+  S.week[i].forEach(function(e,j){if(!e.id)e.id=uid();items.push({k:"e",e:e,j:j,time:e.time||"",text:e.t});});
+  items.forEach(function(x,n){x.n=n;});
+  items.sort(function(a,b){if(a.time&&b.time)return a.time<b.time?-1:a.time>b.time?1:a.n-b.n;if(a.time)return -1;if(b.time)return 1;return a.n-b.n;});
+  var ord=S.order&&S.order[i];
+  if(ord&&ord.length){
+    var pos={};ord.forEach(function(k,n){pos[k]=n;});
+    items.forEach(function(x,n){x.n=n;});
+    items.sort(function(a,b){var pa=pos[itemKey(a)],pb=pos[itemKey(b)];if(pa!==undefined&&pb!==undefined)return pa-pb;if(pa!==undefined)return -1;if(pb!==undefined)return 1;return a.n-b.n;});
+  }
+  return items;
+}
+function placeItem(i,key,pos){
+  var ks=orderedItems(i).map(itemKey).filter(function(k){return k!==key;});
+  var idx=pos==="end"?ks.length:Math.max(0,Math.min(ks.length,pos-1));
+  ks.splice(idx,0,key);S.order=S.order||{};S.order[i]=ks;
+}
+function shiftItem(i,key,delta){
+  var ks=orderedItems(i).map(itemKey),p=ks.indexOf(key),q=p+delta;
+  if(p<0||q<0||q>=ks.length)return;
+  var t=ks[p];ks[p]=ks[q];ks[q]=t;S.order=S.order||{};S.order[i]=ks;save();render();
+}
+function upDown(i,key,idx,len,li){
+  var u=mk("button","↑","x"),dn=mk("button","↓","x");
+  u.title="Nach oben";dn.title="Nach unten";u.style.padding=dn.style.padding="0 3px";
+  if(idx===0)u.style.opacity=".25";else u.onclick=function(){shiftItem(i,key,-1);};
+  if(idx===len-1)dn.style.opacity=".25";else dn.onclick=function(){shiftItem(i,key,1);};
+  li.appendChild(u);li.appendChild(dn);
+}
+function addWeek(i,text,time,hab,pos){
   text=cap(text);
-  if(hab){S.habits.push({name:text,day:DAYS[i],time:time||""});}
-  else{S.week[i].push({t:text,time:time||"",done:false,id:uid()});sortDay(i);}
+  var nk;
+  if(hab){var nh={name:text,day:DAYS[i],time:time||"",id:uid()};S.habits.push(nh);nk="h|"+nh.id;}
+  else{var ne0={t:text,time:time||"",done:false,id:uid()};S.week[i].push(ne0);sortDay(i);nk="e|"+ne0.id;}
+  if(pos)placeItem(i,nk,pos);
   openD[i]=true;save();render();
 }
 function moveEntry(from,j,to){
@@ -286,16 +334,12 @@ function renderWeek(){
     c.ondragover=function(e){e.preventDefault();};
     c.ondrop=function(e){e.preventDefault();var p=(e.dataTransfer.getData("text/plain")||"").split("|");if(p.length===2)moveEntry(+p[0],+p[1],i);};
     c.appendChild(mk("summary",d+(i===td?" (Heute)":"")));
-    var items=[];
-    S.habits.forEach(function(h){if(h.day&&h.day!==d)return;items.push({k:"h",h:h,time:h.time||"",text:h.name});});
-    S.week[i].forEach(function(e,j){items.push({k:"e",e:e,j:j,time:e.time||"",text:e.t});});
-    items.forEach(function(x,n){x.n=n;});
-    items.sort(function(a,b){if(a.time&&b.time)return a.time<b.time?-1:a.time>b.time?1:a.n-b.n;if(a.time)return -1;if(b.time)return 1;return a.n-b.n;});
+    var items=orderedItems(i);
     var ul=mk("ul");
-    items.forEach(function(it){
+    items.forEach(function(it,idx){
       var isH=it.k==="h",key=isH?"h|"+hkey(i,it.h):"e|"+it.e.id;
       var done=isH?!!S.hdone[hkey(i,it.h)]:!!it.e.done;
-      if(isH){var hl=mk("li",null,"habit");hl.appendChild(mk("span",tl(it.text,it.time)+" ↻","tx"));ul.appendChild(hl);return;}
+      if(isH){var hl=mk("li",null,"habit");hl.appendChild(mk("span",tl(it.text,it.time)+" ↻","tx"));upDown(i,itemKey(it),idx,items.length,hl);ul.appendChild(hl);return;}
       var li=mk("li",null,"ed"+(done?" dn":""));
       var arr=mk("button",openSub[key]?"▾":"▸","x");arr.title="Gewohnheit (jede Woche)";
       arr.onclick=function(){openSub[key]=!openSub[key];render();};
@@ -306,6 +350,7 @@ function renderWeek(){
       };
       li.appendChild(arr);li.appendChild(cb);
       li.appendChild(mk("span",tl(it.text,it.time),"tx"));
+      upDown(i,itemKey(it),idx,items.length,li);
       if(!isH){
         li.draggable=true;
         li.ondragstart=function(ev){ev.dataTransfer.setData("text/plain",i+"|"+it.j);};
@@ -830,28 +875,35 @@ function readWeek(){
 function moveIntent(q,t){
   var N=S.cfg.name,s=" "+q.replace(/[,!?]+/g," ")+" ";
   var xt=extractTime(s.trim()),newTime=xt.time;s=" "+xt.text+" ";
+  var pp=takePos(s),pos=pp.pos;s=pp.s;
   var R="(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|heute|übermorgen|morgen)";
   function dix(w){if(w==="heute"||w==="morgen"||w==="übermorgen"){var d=new Date();d.setDate(d.getDate()+(w==="heute"?0:w==="morgen"?1:2));return (d.getDay()+6)%7;}return DL.indexOf(w);}
   var tgt=-1,src=-1,m;
   if((m=s.match(new RegExp(" (?:auf|zum|zu|nach|für) "+R+"s? ")))){tgt=dix(m[1]);s=s.replace(m[0]," ");}
   if((m=s.match(new RegExp(" (?:von|vom|am|an|ab) "+R+"s? ")))){src=dix(m[1]);s=s.replace(m[0]," ");}
   else if((m=s.match(new RegExp(" "+R+"s? ")))){src=dix(m[1]);s=s.replace(m[0]," ");}
-  var words=s.replace(TPH," ").replace(/\b(?:verschiebe|verschieb|verschieben|verlege|verleg|verlegen|schiebe|schieb|bitte|doch|mal|mir|das|dies|dieses|jarvis|kannst du|könntest du|würdest du|termin|eintrag|im|in|aus|dem|den|die|der|von|vom|auf|nach|zum|zu|für|um|uhr|am|an|ab|noch|wochenplan)\b/g," ").replace(/\s+/g," ").trim().split(" ").filter(function(w){return w.length>2&&!/^\d/.test(w);});
+  var words=s.replace(TPH," ").replace(/\b(?:verschiebe|verschieb|verschieben|verlege|verleg|verlegen|schiebe|schieb|setze|stelle|bringe|rücke|bitte|doch|mal|mir|das|dies|dieses|jarvis|kannst du|könntest du|würdest du|termin|eintrag|im|in|aus|dem|den|die|der|von|vom|auf|nach|zum|zu|für|um|uhr|am|an|ab|noch|wochenplan)\b/g," ").replace(/\s+/g," ").trim().split(" ").filter(function(w){return w.length>2&&!/^\d/.test(w);});
   if(!words.length){say("Was soll ich verschieben, "+N+"?");return true;}
-  if(tgt<0){say("Auf welchen Tag soll ich es verschieben, "+N+"? Sag zum Beispiel: Verschiebe Essen von Freitag auf Samstag.");return true;}
+  if(tgt<0&&pos===null){say("Auf welchen Tag soll ich es verschieben, "+N+"? Sag zum Beispiel: Verschiebe Essen von Freitag auf Samstag.");return true;}
   function hit(txt){txt=String(txt).toLowerCase();return words.every(function(w){return txt.indexOf(w)>-1||txt.indexOf(w.slice(0,Math.max(4,w.length-2)))>-1;});}
   var days=src>=0?[src]:[0,1,2,3,4,5,6],found=null;
   for(var k=0;k<days.length&&!found;k++){var arr=S.week[days[k]];for(var j=0;j<arr.length;j++){if(hit(arr[j].t)){found={d:days[k],j:j};break;}}}
+  if(!found&&tgt<0&&pos!==null){ /* Gewohnheit umsortieren */
+    var hb=S.habits.filter(function(h){return hit(h.name)&&(src<0||!h.day||h.day===DAYS[src]);})[0];
+    if(hb){var hd=src>=0?src:(hb.day?DL.indexOf(hb.day.toLowerCase()):(new Date().getDay()+6)%7);if(!hb.id)hb.id=uid();placeItem(hd,"h|"+hb.id,pos);save();render();say(hb.name+" steht jetzt "+(pos==="end"?"ganz unten":"auf Platz "+pos)+" am "+DAYS[hd]+", "+N+".");return true;}
+  }
   if(!found){
     var isH=S.habits.some(function(h){return hit(h.name);});
     say(isH?"Das ist eine Gewohnheit und steht jede Woche, "+N+". Entferne sie und trage sie für den neuen Tag neu ein.":"Ich habe nichts mit „"+words.join(" ")+"“ im Wochenplan gefunden, "+N+".");
     return true;
   }
   var e=S.week[found.d][found.j];
-  if(found.d===tgt&&!newTime){say(e.t+" steht schon am "+DAYS[tgt]+", "+N+".");return true;}
+  if(!e.id)e.id=uid();
+  if(tgt<0){placeItem(found.d,"e|"+e.id,pos);save();render();say(e.t+" steht jetzt "+(pos==="end"?"ganz unten":"auf Platz "+pos)+" am "+DAYS[found.d]+", "+N+".");return true;}
+  if(found.d===tgt&&!newTime&&pos===null){say(e.t+" steht schon am "+DAYS[tgt]+", "+N+".");return true;}
   S.week[found.d].splice(found.j,1);
   if(newTime)e.time=newTime;
-  S.week[tgt].push(e);sortDay(tgt);if(found.d!==tgt)sortDay(found.d);openD[tgt]=true;save();render();
+  S.week[tgt].push(e);sortDay(tgt);if(found.d!==tgt)sortDay(found.d);if(pos!==null)placeItem(tgt,"e|"+e.id,pos);openD[tgt]=true;save();render();
   say(e.t+(found.d===tgt?" ist jetzt":" ist von "+DAYS[found.d]+" auf "+DAYS[tgt]+" verschoben")+(e.time?(found.d===tgt?" um ":", um ")+e.time+" Uhr":"")+", "+N+".");
   return true;
 }
@@ -860,7 +912,7 @@ function localIntent(t,lc){
   var q=lc.replace(/\bto[\s-]?do\b/g,"todo").replace(/\s+/g," ").trim();
   var tg=listTarget(q);
   /* Verschieben */
-  if(/\b(?:verschieb\w*|verleg\w*)\b/.test(q))return moveIntent(q,t);
+  if(/\b(?:verschieb\w*|verleg\w*)\b/.test(q)||(/\b(?:setze|stelle|schiebe|schieb|bringe|rücke)\b/.test(q)&&/\b(?:platz|position|stelle|nach oben|ganz oben|ganz unten|nach unten|am ende|als erstes|als letztes)\b/.test(q)&&!/\bto-?do\b|aufgaben|notiz|monats/.test(q)))return moveIntent(q,t);
   /* Entfernen */
   if(/\b(?:entferne|entfern|entfernen|lösche|lösch|löschen|streiche|streich|streichen)\b/.test(q))return removeIntent(q,tg,t);
   /* Vorlesen nach Tag/Woche */
@@ -893,14 +945,15 @@ function localIntent(t,lc){
     if(hre.test(rest)){hab=true;rest=rest.replace(hre," ");}
     if((mt=rest.match(/ (?:um |ab |gegen )?(\d{1,2})(?:[:.](\d{2}))? uhr(?: (\d{2}))? /))){time=p2(+mt[1])+":"+p2(mt[2]?+mt[2]:(mt[3]?+mt[3]:0));rest=rest.replace(mt[0]," ");}
     else if((mt=rest.match(/ (?:um |ab |gegen )?(\d{1,2}):(\d{2}) /))){time=p2(+mt[1])+":"+p2(+mt[2]);rest=rest.replace(mt[0]," ");}
+    var pp=takePos(rest),pos=pp.pos;rest=pp.s;
     var wd2=rest.match(new RegExp("\\b"+WD+"\\b")),rel=rest.match(/\b(heute|übermorgen|morgen)\b/);
     if(wd2){di=DL.indexOf(wd2[1]);rest=rest.replace(wd2[0]," ");}
     else if(rel){var dd=new Date();dd.setDate(dd.getDate()+(rel[1]==="heute"?0:rel[1]==="morgen"?1:2));di=(dd.getDay()+6)%7;rest=rest.replace(rel[0]," ");}
     else{var cm=rest.match(new RegExp("\\b"+WD+"s?(?=[a-zäöüß]{3,})"));if(cm)di=DL.indexOf(cm[1]);}
     var text=rc(cleanName(rest),t);
     if(!text){say("Was soll ich eintragen, "+N+"?");return true;}
-    addWeek(di,text,time,hab);
-    say(cap(text)+(hab?" ist als Gewohnheit für jeden "+DAYS[di]+(time?" um "+time+" Uhr":"")+" eingetragen, ":" steht am "+DAYS[di]+(time?" um "+time+" Uhr":"")+" im Wochenplan, ")+N+".");
+    addWeek(di,text,time,hab,pos);
+    say(cap(text)+(hab?" ist als Gewohnheit für jeden "+DAYS[di]+(time?" um "+time+" Uhr":"")+" eingetragen, ":" steht am "+DAYS[di]+(time?" um "+time+" Uhr":"")+" im Wochenplan"+(pos?(pos==="end"?", ganz unten":", auf Platz "+pos):"")+", ")+N+".");
     return true;
   }
   if(tg==="M"){
@@ -1083,7 +1136,7 @@ function lget(k){try{return localStorage.getItem(k);}catch(e){return null;}}
 function lset(k,v){try{localStorage.setItem(k,v);}catch(e){}}
 function ghTok(){return (lget("jarvis-gh")||"").replace(/[^A-Za-z0-9_\-]/g,"");}
 function ghGist(){return lget("jarvis-gist")||"";}
-function packData(){return {week:S.week,notes:S.notes,habits:S.habits,todos:S.todos,events:S.events,hdone:S.hdone};}
+function packData(){return {week:S.week,notes:S.notes,habits:S.habits,todos:S.todos,events:S.events,hdone:S.hdone,order:S.order};}
 function setSyncMsg(m){SYNC.msg=m+" ("+new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+")";}
 function syncStatusText(){return ghTok()&&ghGist()?"Verbunden"+(SYNC.msg?" · "+SYNC.msg:""):"Nicht verbunden";}
 function syncErr(e){var st=e&&e.status;return st===401?"Token ungültig oder abgelaufen":st===403?"Zugriff verweigert oder Limit erreicht":st===404?"Gist nicht gefunden":"keine Verbindung";}
@@ -1104,6 +1157,7 @@ function applyData(d,ts){
   if(Array.isArray(d.week)&&d.week.length===7)S.week=d.week.map(function(day){return (day||[]).map(function(x){return typeof x==="string"?{t:x,done:false}:x;});});
   ["notes","habits","todos","events"].forEach(function(k){if(Array.isArray(d[k]))S[k]=d[k];});
   if(d.hdone&&typeof d.hdone==="object")S.hdone=d.hdone;
+  if(d.order&&typeof d.order==="object")S.order=d.order;
   S.ts=ts;lset("jarvis-v5",JSON.stringify(S));lset("jarvis-rts",String(ts));lset("jarvis-dirty","");
   SYNC.applying=false;
   render();
