@@ -192,16 +192,16 @@ var S={ts:0,cfg:{},week:[[],[],[],[],[],[],[]],notes:[],habits:[],todos:[],event
 
 try{var r0=localStorage.getItem("jarvis-v5");if(r0)S=JSON.parse(r0);}catch(e){}
 function fix(){
-  S.notes=S.notes||[];S.habits=S.habits||[];S.todos=S.todos||[];S.events=S.events||[];S.hdone=S.hdone||{};S.order=S.order||{};
+  S.notes=S.notes||[];S.habits=S.habits||[];S.todos=S.todos||[];S.events=S.events||[];S.hdone=S.hdone||{};S.order=S.order||{};S.tomb=S.tomb||{};
   if(!S.ts&&!S.habits.length){S.habits=[{name:"Fussball Training",day:"Montag"},{name:"Fussball Match",day:"Samstag"}];}
   S.cfg=Object.assign({},DEF,S.cfg||{});
   S.cfg.cmds=Array.isArray(S.cfg.cmds)?S.cfg.cmds:[];
   if(/gemini-2\.[05]/.test(S.cfg.gmodel))S.cfg.gmodel=DEF.gmodel;
   if(/gemini-2\.[05]/.test(S.cfg.gtts))S.cfg.gtts=DEF.gtts;
   if(!S.week||S.week.length!==7)S.week=[[],[],[],[],[],[],[]];
-  S.week=S.week.map(function(d){return (d||[]).map(function(x){return typeof x==="string"?{t:x,done:false}:x;}).filter(function(x){return !x.done;}).map(function(x){x.time=x.time||"";x.id=x.id||uid();return x;});});
-  S.todos=S.todos.filter(function(x){return !x.done;});
-  S.events=S.events.filter(function(x){return !x.done;});
+  S.week=S.week.map(function(d){return (d||[]).map(function(x){return typeof x==="string"?{t:x,done:false}:x;}).filter(function(x){if(x.done){bury(x);return false;}return true;}).map(function(x){x.time=x.time||"";x.id=x.id||uid();return x;});});
+  S.todos=keepOpen(S.todos);
+  S.events=keepOpen(S.events);
   if(S.countdown){S.events.push({name:S.countdown.name,target:S.countdown.target});S.countdown=null;}
   S.lastBrief=S.lastBrief||"";
 }
@@ -222,6 +222,7 @@ function lcl(ts){return new Date(ts-new Date(ts).getTimezoneOffset()*6e4).toISOS
 
 /* Tageswechsel: vergangener Tag wird geleert, alte Wochen-Haken werden entfernt */
 function checkDailyReset(){
+  pruneTomb();
   var todayStr=new Date().toDateString();
   if(S.lastDay&&S.lastDay!==todayStr){
     /* Einträge bleiben, bis du sie abhakst oder entfernst – es wird nichts mehr automatisch geleert. */
@@ -234,10 +235,27 @@ checkDailyReset();
 /* abgehakte Einträge verschwinden (auch wenn die App direkt nach dem Abhaken geschlossen wurde) */
 function purgeDone(){
   var n=0;
-  for(var d=0;d<7;d++){var b=S.week[d].length;S.week[d]=S.week[d].filter(function(e){return !e.done;});n+=b-S.week[d].length;}
-  var tb=S.todos.length;S.todos=S.todos.filter(function(x){return !x.done;});n+=tb-S.todos.length;
+  for(var d=0;d<7;d++){var b=S.week[d].length;S.week[d]=keepOpen(S.week[d]);n+=b-S.week[d].length;}
+  var tb=S.todos.length;S.todos=keepOpen(S.todos);n+=tb-S.todos.length;
   if(n)save();
 }
+/* Gelöschte/abgehakte Einträge werden markiert („Grabstein“), damit sie beim Geräte-Sync nie wiederkommen */
+function bury(o){
+  if(o===undefined||o===null)return;
+  S.tomb=S.tomb||{};
+  if(typeof o==="string"){S.tomb["n|"+o]=Date.now();return;}
+  if(!o.id)o.id=uid();
+  S.tomb[o.id]=Date.now();
+}
+function keepOpen(list){return list.filter(function(x){if(x.done){bury(x);return false;}return true;});}
+function ensureIds(){
+  S.todos.forEach(function(x){if(!x.id)x.id=uid();});
+  S.events.forEach(function(x){if(!x.id)x.id=uid();});
+  S.habits.forEach(function(x){if(!x.id)x.id=uid();});
+  for(var d=0;d<7;d++)S.week[d].forEach(function(x){if(!x.id)x.id=uid();});
+  S.notes.forEach(function(n){delete S.tomb["n|"+n];}); /* erneut eingetragene Notiz = wieder gültig */
+}
+function pruneTomb(){var lim=Date.now()-90*864e5;Object.keys(S.tomb).forEach(function(k){if(S.tomb[k]<lim)delete S.tomb[k];});}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
 function p2(n){return n<10?"0"+n:""+n;}
 /* Uhrzeit nur anhängen, wenn vorhanden: "Training (18:00 Uhr)" */
@@ -252,7 +270,7 @@ function extractTime(s){
 }
 function hkey(i,h){return wk0()+"|"+i+"|"+h.name+"|"+(h.time||"");}
 /* Termine: 2 Stunden nach dem Zeitpunkt (ohne Uhrzeit: nach dem Tag) verschwinden sie */
-function purgeEvents(){var n=Date.now(),b=S.events.length;S.events=S.events.filter(function(e){return e.target+(e.allDay?864e5:72e5)>n;});if(S.events.length!==b){save();return true;}return false;}
+function purgeEvents(){var n=Date.now(),b=S.events.length;S.events=S.events.filter(function(e){var keep=e.target+(e.allDay?864e5:72e5)>n;if(!keep)bury(e);return keep;});if(S.events.length!==b){save();return true;}return false;}
 purgeEvents();
 function evLeft(e){if(e.allDay){var t0=new Date();t0.setHours(0,0,0,0);var d=Math.round((e.target-t0.getTime())/864e5);return d<=0?"heute":d===1?"morgen":"in "+d+" Tagen";}return left(e.target);}
 function evWhen(e){return e.allDay?new Date(e.target).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"}):fdt(e.target);}
@@ -267,7 +285,7 @@ function row(t,done,cb){
   li.appendChild(c);li.appendChild(mk("span",t,"tx"));return li;
 }
 /* abgehakt: kurz durchgestrichen, dann verschwindet der Eintrag */
-function removeLater(arr,obj){setTimeout(function(){if(obj.done){var k=arr.indexOf(obj);if(k>-1)arr.splice(k,1);save();render();}},1400);}
+function removeLater(arr,obj){bury(obj);setTimeout(function(){if(obj.done){var k=arr.indexOf(obj);if(k>-1)arr.splice(k,1);bury(obj);save();render();}else{delete S.tomb[obj.id];save();}},1400);}
 function sortDay(i){
   var a=S.week[i].map(function(e,k){return [e,k];});
   a.sort(function(x,y){var tx=x[0].time,ty=y[0].time;if(tx&&ty)return tx<ty?-1:tx>ty?1:x[1]-y[1];if(tx)return -1;if(ty)return 1;return x[1]-y[1];});
@@ -371,18 +389,18 @@ function renderWeek(){
         li.appendChild(mv);
       }
       var x=mk("button","×","x");
-      x.onclick=function(){if(isH){var hi=S.habits.indexOf(it.h);if(hi>-1)S.habits.splice(hi,1);}else{var ei=S.week[i].indexOf(it.e);if(ei>-1)S.week[i].splice(ei,1);}save();render();};
+      x.onclick=function(){if(isH){var hi=S.habits.indexOf(it.h);if(hi>-1){bury(it.h);S.habits.splice(hi,1);}}else{var ei=S.week[i].indexOf(it.e);if(ei>-1){bury(it.e);S.week[i].splice(ei,1);}}save();render();};
       li.appendChild(x);
       if(openSub[key]){
         var sp=mk("div",null,"sub");sp.style.cssText="flex:0 0 100%;display:flex;align-items:center;gap:8px;padding:4px 0 2px 28px;color:var(--dim);font-size:15px";
         var hc=mk("input");hc.type="checkbox";hc.checked=isH;hc.style.cssText="flex:0 0 auto;width:20px;height:20px";
         hc.onchange=function(){
           if(!isH&&hc.checked){
-            var e0=it.e;S.week[i].splice(S.week[i].indexOf(e0),1);
+            var e0=it.e;bury(e0);S.week[i].splice(S.week[i].indexOf(e0),1);
             var nh={name:e0.t,day:DAYS[i],time:e0.time||""};S.habits.push(nh);
             delete openSub[key];openSub["h|"+hkey(i,nh)]=true;
           }else if(isH&&!hc.checked){
-            S.habits.splice(S.habits.indexOf(it.h),1);
+            bury(it.h);S.habits.splice(S.habits.indexOf(it.h),1);
             var ne={t:it.h.name,time:it.h.time||"",done:false,id:uid()};S.week[i].push(ne);sortDay(i);
             delete openSub[key];openSub["e|"+ne.id]=true;
           }
@@ -401,7 +419,7 @@ function renderTodos(){
   var u=$("ul-td");u.innerHTML="";
   S.todos.forEach(function(t,i){
     var li=row(t.t,t.done,function(v){t.done=v;save();render();if(v)removeLater(S.todos,t);});
-    var x=mk("button","×","x");x.onclick=function(){S.todos.splice(i,1);save();render();};
+    var x=mk("button","×","x");x.onclick=function(){bury(S.todos[i]);S.todos.splice(i,1);save();render();};
     li.appendChild(x);u.appendChild(li);
   });
   if(!S.todos.length)u.appendChild(mk("li","Keine Aufgaben","empty"));
@@ -422,7 +440,7 @@ function renderEv(){
     }else{
       li=row(e.name+" – "+evWhen(e)+" · "+evLeft(e),!!e.done,function(v){e.done=v;save();render();if(v)removeLater(S.events,e);});
       var ed=mk("button","✎","x");ed.title="Bearbeiten";ed.onclick=function(){editEv=i;render();};
-      var x=mk("button","×","x");x.onclick=function(){S.events.splice(i,1);save();render();};
+      var x=mk("button","×","x");x.onclick=function(){bury(S.events[i]);S.events.splice(i,1);save();render();};
       li.appendChild(ed);li.appendChild(x);
     }
     u.appendChild(li);
@@ -431,13 +449,14 @@ function renderEv(){
 }
 function renderHab(){var u=$("ul-hab");if(!u)return;u.innerHTML="";S.habits.forEach(function(h,i){
   var li=mk("li",tl(h.name,h.time)+(h.day?" ("+h.day+")":" (Jeden Tag)"));
-  var x=mk("button","×","x");x.onclick=function(){S.habits.splice(i,1);save();render();};li.appendChild(x);u.appendChild(li);
+  var x=mk("button","×","x");x.onclick=function(){bury(S.habits[i]);S.habits.splice(i,1);save();render();};li.appendChild(x);u.appendChild(li);
 });}
 function renderNotes(){
   var un=$("ul-notes");if(!un)return;un.innerHTML="";
-  S.notes.forEach(function(n,i){var li=mk("li",n);var x=mk("button","×","x");x.onclick=function(){S.notes.splice(i,1);save();render();};li.appendChild(x);un.appendChild(li);});
+  S.notes.forEach(function(n,i){var li=mk("li",n);var x=mk("button","×","x");x.onclick=function(){bury(S.notes[i]);S.notes.splice(i,1);save();render();};li.appendChild(x);un.appendChild(li);});
 }
 function render(){
+  ensureIds();
   document.documentElement.style.setProperty("--o",S.cfg.color);
   renderWeek();renderTodos();renderEv();renderHab();renderNotes();$("lb-text").textContent=reportText();
 }
@@ -448,7 +467,7 @@ function render(){
   DAYS.forEach(function(d,i){sel.appendChild(Object.assign(mk("option",d),{value:String(i)}));});sel.value=String(td);
   $("wkf").onsubmit=function(e){e.preventDefault();var v=$("wki").value.trim();if(!v)return;var i=+sel.value,tv=$("wkt").value,xt=extractTime(v);if(!tv&&xt.time){tv=xt.time;v=xt.text;}if(!v)return;addWeek(i,v,tv||"",false);$("wki").value="";$("wkt").value="";};
   $("tdf").onsubmit=function(e){e.preventDefault();var v=$("tdi").value.trim();if(!v)return;S.todos.push({t:cap(v),done:false});$("tdi").value="";save();render();};
-  $("tdclr").onclick=function(){S.todos=S.todos.filter(function(t){return !t.done;});save();render();};
+  $("tdclr").onclick=function(){S.todos=keepOpen(S.todos);save();render();};
   $("cdf").onsubmit=function(e){e.preventDefault();var name=$("cdname").value.trim(),time=$("cdtime").value;if(!name||!time)return;S.events.push({name:cap(name),target:new Date(time).getTime()});$("cdname").value="";$("cdtime").value="";save();render();};
   $("notef").onsubmit=function(e){e.preventDefault();var v=$("notei").value.trim();if(!v)return;S.notes.push(cap(v));$("notei").value="";save();render();};
   $("habf").onsubmit=function(e){e.preventDefault();var v=$("habi").value.trim(),d=$("habday").value;if(!v)return;S.habits.push({name:cap(v),day:d});$("habi").value="";save();render();};
@@ -840,11 +859,11 @@ function removeIntent(q,tg,t0){
   var words=rest.replace(/\s+/g," ").trim().split(" ").filter(function(w){return w.length>2&&!/^\d/.test(w)&&!/^(?:uhr|und|mit|ein|eine)$/.test(w);});
   if(!words.length){say("Was soll ich entfernen, "+N+"?");return true;}
   function hit(txt){txt=String(txt).toLowerCase();return words.every(function(w){return txt.indexOf(w)>-1||txt.indexOf(w.slice(0,Math.max(4,w.length-2)))>-1;});}
-  function doW(){var n=0;for(var d=0;d<7;d++){if(di>=0&&d!==di)continue;S.week[d]=S.week[d].filter(function(e){if(hit(e.t)){n++;return false;}return true;});}
-    S.habits=S.habits.filter(function(h){if((di<0||!h.day||h.day===DAYS[di])&&hit(h.name)){n++;return false;}return true;});return n;}
-  function doT(){var n=0;S.todos=S.todos.filter(function(x){if(hit(x.t)){n++;return false;}return true;});return n;}
-  function doM(){var n=0;S.events=S.events.filter(function(e){if(hit(e.name)){n++;return false;}return true;});return n;}
-  function doN(){var n=0;S.notes=S.notes.filter(function(x){if(hit(x)){n++;return false;}return true;});return n;}
+  function doW(){var n=0;for(var d=0;d<7;d++){if(di>=0&&d!==di)continue;S.week[d]=S.week[d].filter(function(e){if(hit(e.t)){n++;bury(e);return false;}return true;});}
+    S.habits=S.habits.filter(function(h){if((di<0||!h.day||h.day===DAYS[di])&&hit(h.name)){n++;bury(h);return false;}return true;});return n;}
+  function doT(){var n=0;S.todos=S.todos.filter(function(x){if(hit(x.t)){n++;bury(x);return false;}return true;});return n;}
+  function doM(){var n=0;S.events=S.events.filter(function(e){if(hit(e.name)){n++;bury(e);return false;}return true;});return n;}
+  function doN(){var n=0;S.notes=S.notes.filter(function(x){if(hit(x)){n++;bury(x);return false;}return true;});return n;}
   var W=[doW,"dem Wochenplan"],T=[doT,"der To-Do-Liste"],M=[doM,"dem Monatsplan"],NN=[doN,"den Notizen"];
   var order=tg==="W"?[W]:tg==="T"?[T]:tg==="M"?[M]:tg==="N"?[NN]:(di>=0?[W,T,M,NN]:[T,W,M,NN]);
   for(var i=0;i<order.length;i++){
@@ -1150,7 +1169,7 @@ function lget(k){try{return localStorage.getItem(k);}catch(e){return null;}}
 function lset(k,v){try{localStorage.setItem(k,v);}catch(e){}}
 function ghTok(){return (lget("jarvis-gh")||"").replace(/[^A-Za-z0-9_\-]/g,"");}
 function ghGist(){return lget("jarvis-gist")||"";}
-function packData(){return {week:S.week,notes:S.notes,habits:S.habits,todos:S.todos,events:S.events,hdone:S.hdone,order:S.order};}
+function packData(){return {week:S.week,notes:S.notes,habits:S.habits,todos:S.todos,events:S.events,hdone:S.hdone,order:S.order,tomb:S.tomb};}
 function setSyncMsg(m){SYNC.msg=m+" ("+new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+")";}
 function syncStatusText(){return ghTok()&&ghGist()?"Verbunden"+(SYNC.msg?" · "+SYNC.msg:""):"Nicht verbunden";}
 function syncErr(e){var st=e&&e.status;return st===401?"Token ungültig oder abgelaufen":st===403?"Zugriff verweigert oder Limit erreicht":st===404?"Gist nicht gefunden":"keine Verbindung";}
@@ -1167,25 +1186,30 @@ async function readGist(id){
 }
 /* Zusammenführen: nichts geht verloren (Einträge beider Geräte bleiben) */
 function mergeData(L,R){
-  function un(a,b,key){var seen={},out=(a||[]).slice();out.forEach(function(x){seen[key(x)]=1;});(b||[]).forEach(function(x){if(!seen[key(x)]){seen[key(x)]=1;out.push(x);}});return out;}
+  var T=Object.assign({},L.tomb||{},R.tomb||{});
+  function dead(x){return typeof x==="string"?!!T["n|"+x]:!!(x&&x.id&&T[x.id]);}
+  function un(a,b,key){var seen={},out=[];(a||[]).concat(b||[]).forEach(function(x){if(dead(x))return;var k=key(x);if(!seen[k]){seen[k]=1;out.push(x);}});return out;}
   function ek(e){return e.id?"i|"+e.id:"t|"+(e.t||"")+"|"+(e.time||"");}
-  var o={week:[],hdone:Object.assign({},L.hdone||{},R.hdone||{}),order:Object.assign({},L.order||{},R.order||{})};
+  var o={week:[],hdone:Object.assign({},L.hdone||{},R.hdone||{}),order:Object.assign({},L.order||{},R.order||{}),tomb:T};
   for(var d=0;d<7;d++)o.week[d]=un((R.week&&R.week[d])||[],(L.week&&L.week[d])||[],ek);
   o.notes=un(R.notes,L.notes,function(x){return x;});
   o.habits=un(R.habits,L.habits,function(h){return h.id?"i|"+h.id:h.name+"|"+(h.day||"")+"|"+(h.time||"");});
-  o.todos=un(R.todos,L.todos,function(x){return x.t;});
-  o.events=un(R.events,L.events,function(e){return e.name+"|"+e.target;});
+  o.todos=un(R.todos,L.todos,function(x){return x.id?"i|"+x.id:"t|"+x.t;});
+  o.events=un(R.events,L.events,function(e){return e.id?"i|"+e.id:e.name+"|"+e.target;});
   return o;
 }
 function applyData(d,ts){
   lset("jarvis-backup",JSON.stringify(packData())); /* Sicherung der bisherigen lokalen Listen */
   SYNC.applying=true;
-  if(Array.isArray(d.week)&&d.week.length===7)S.week=d.week.map(function(day){return (day||[]).map(function(x){return typeof x==="string"?{t:x,done:false}:x;});});
-  ["notes","habits","todos","events"].forEach(function(k){if(Array.isArray(d[k]))S[k]=d[k];});
+  S.tomb=Object.assign({},S.tomb||{},d.tomb||{});
+  function alive(x){return typeof x==="string"?!S.tomb["n|"+x]:!(x&&x.id&&S.tomb[x.id]);}
+  if(Array.isArray(d.week)&&d.week.length===7)S.week=d.week.map(function(day){return (day||[]).map(function(x){return typeof x==="string"?{t:x,done:false}:x;}).filter(alive);});
+  ["notes","habits","todos","events"].forEach(function(k){if(Array.isArray(d[k]))S[k]=d[k].filter(alive);});
   if(d.hdone&&typeof d.hdone==="object")S.hdone=d.hdone;
   if(d.order&&typeof d.order==="object")S.order=d.order;
   S.ts=ts;lset("jarvis-v5",JSON.stringify(S));lset("jarvis-rts",String(ts));lset("jarvis-dirty","");
   SYNC.applying=false;
+  purgeDone();
   render();
 }
 async function pushLocal(){
