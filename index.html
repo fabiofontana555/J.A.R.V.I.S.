@@ -90,6 +90,7 @@ dialog::backdrop{background:#000c}
 
 <div class="pg on" id="home">
   <section class="card" id="sj">
+    <div id="remind" role="status" style="display:none;width:100%;border:1px solid var(--o);background:#182469e6;padding:10px 12px;box-shadow:0 0 14px #ff8a1f55"></div>
     <div id="today-header">--:--</div>
     <canvas id="cv" width="600" height="600" aria-hidden="true"></canvas>
     <div id="status"></div>
@@ -178,7 +179,7 @@ dialog::backdrop{background:#000c}
   <p class="hint">Per Sprache: „Gewohnheit Laufen am Mittwoch“.</p>
 </section></div>
 
-<dialog id="dlg"><h2>Einstellungen</h2><div id="fields"></div><div class="btns"><button class="go" id="ok" type="button">Fertig</button></div></dialog>
+<dialog id="dlg"><h2>Einstellungen <span style="font-size:11px;letter-spacing:0;color:var(--dim)">Version 09.12.26-c</span></h2><div id="fields"></div><div class="btns"><button class="go" id="ok" type="button">Fertig</button></div></dialog>
 
 <script>
 (function(){
@@ -281,10 +282,12 @@ openD[(new Date().getDay()+6)%7]=true;
 
 function row(t,done,cb){
   var li=mk("li",null,done?"dn":""),c=mk("input");c.type="checkbox";c.checked=done;
-  c.onchange=function(){cb(c.checked);};
+  c.onchange=function(){if(c.checked)li.className+=" dn";cb(c.checked);};
   li.appendChild(c);li.appendChild(mk("span",t,"tx"));return li;
 }
 /* abgehakt: kurz durchgestrichen, dann verschwindet der Eintrag */
+/* Abhaken: Eintrag wird SOFORT aus den Daten entfernt und als „erledigt“ markiert (kommt nie wieder). Nur die Anzeige zeigt kurz durchgestrichen. */
+function completeNow(list,obj){bury(obj);var k=list.indexOf(obj);if(k>-1)list.splice(k,1);save();}
 function removeLater(arr,obj){bury(obj);setTimeout(function(){if(obj.done){var k=arr.indexOf(obj);if(k>-1)arr.splice(k,1);bury(obj);save();render();}else{delete S.tomb[obj.id];save();}},1400);}
 function sortDay(i){
   var a=S.week[i].map(function(e,k){return [e,k];});
@@ -369,7 +372,8 @@ function renderWeek(){
       var cb=mk("input");cb.type="checkbox";cb.checked=done;
       cb.onchange=function(){
         if(isH){var hk=hkey(i,it.h);if(cb.checked)S.hdone[hk]=true;else delete S.hdone[hk];save();render();}
-        else{it.e.done=cb.checked;save();render();if(cb.checked)removeLater(S.week[i],it.e);}
+        else if(cb.checked){completeNow(S.week[i],it.e);li.className="ed dn";setTimeout(render,500);}
+        else{it.e.done=false;save();render();}
       };
       li.appendChild(arr);li.appendChild(cb);
       li.appendChild(mk("span",tl(it.text,it.time),"tx"));
@@ -388,9 +392,6 @@ function renderWeek(){
         };
         li.appendChild(mv);
       }
-      var x=mk("button","×","x");
-      x.onclick=function(){if(isH){var hi=S.habits.indexOf(it.h);if(hi>-1){bury(it.h);S.habits.splice(hi,1);}}else{var ei=S.week[i].indexOf(it.e);if(ei>-1){bury(it.e);S.week[i].splice(ei,1);}}save();render();};
-      li.appendChild(x);
       if(openSub[key]){
         var sp=mk("div",null,"sub");sp.style.cssText="flex:0 0 100%;display:flex;align-items:center;gap:8px;padding:4px 0 2px 28px;color:var(--dim);font-size:15px";
         var hc=mk("input");hc.type="checkbox";hc.checked=isH;hc.style.cssText="flex:0 0 auto;width:20px;height:20px";
@@ -418,7 +419,7 @@ function renderWeek(){
 function renderTodos(){
   var u=$("ul-td");u.innerHTML="";
   S.todos.forEach(function(t,i){
-    var li=row(t.t,t.done,function(v){t.done=v;save();render();if(v)removeLater(S.todos,t);});
+    var li=row(t.t,t.done,function(v){if(v){completeNow(S.todos,t);setTimeout(render,500);}else{t.done=false;save();render();}});
     var x=mk("button","×","x");x.onclick=function(){bury(S.todos[i]);S.todos.splice(i,1);save();render();};
     li.appendChild(x);u.appendChild(li);
   });
@@ -455,10 +456,33 @@ function renderNotes(){
   var un=$("ul-notes");if(!un)return;un.innerHTML="";
   S.notes.forEach(function(n,i){var li=mk("li",n);var x=mk("button","×","x");x.onclick=function(){bury(S.notes[i]);S.notes.splice(i,1);save();render();};li.appendChild(x);un.appendChild(li);});
 }
+/* Erinnerung: Termine aus dem Monatsplan, die MORGEN stattfinden, erscheinen oben auf der Startseite */
+function remDismissed(){try{var o=JSON.parse(lget("jarvis-remind")||"{}");return o.d===new Date().toDateString()?(o.k||[]):[];}catch(e){return [];}}
+function renderRemind(){
+  var box=$("remind");if(!box)return;
+  box.innerHTML="";
+  var t0=new Date();t0.setHours(0,0,0,0);
+  var a=t0.getTime()+864e5,b=a+864e5,dis=remDismissed();
+  var list=S.events.filter(function(e){return e.target>=a&&e.target<b&&dis.indexOf(e.id)<0;}).sort(function(x,y){return x.target-y.target;});
+  if(!list.length){box.style.display="none";return;}
+  box.style.display="block";
+  var h=mk("div","🔔 Morgen, "+new Date(a).toLocaleDateString("de-DE",{day:"numeric",month:"long"}));
+  h.style.cssText="color:var(--o);font-weight:700;letter-spacing:.06em;margin-bottom:4px";
+  box.appendChild(h);
+  list.forEach(function(e){
+    var row=mk("div"),d=new Date(e.target);
+    row.style.cssText="display:flex;align-items:center;gap:8px;padding:3px 0";
+    var tx=mk("span",e.name+(e.allDay?"":" ("+p2(d.getHours())+":"+p2(d.getMinutes())+" Uhr)"));
+    tx.style.cssText="flex:1;min-width:0;overflow-wrap:anywhere";
+    var ok=mk("button","OK","go");ok.style.padding="2px 10px";
+    ok.onclick=function(){lset("jarvis-remind",JSON.stringify({d:new Date().toDateString(),k:remDismissed().concat([e.id])}));renderRemind();};
+    row.appendChild(tx);row.appendChild(ok);box.appendChild(row);
+  });
+}
 function render(){
   ensureIds();
   document.documentElement.style.setProperty("--o",S.cfg.color);
-  renderWeek();renderTodos();renderEv();renderHab();renderNotes();$("lb-text").textContent=reportText();
+  renderWeek();renderTodos();renderEv();renderHab();renderNotes();renderRemind();$("lb-text").textContent=reportText();
 }
 
 /* ---------- Formulare ---------- */
@@ -1407,6 +1431,7 @@ setInterval(function(){
   checkDailyReset();
   if(purgeEvents()&&editEv<0)render();
   if(tc%30===0&&editEv<0)renderEv();
+  if(tc%30===0)renderRemind();
   autoBrief();
 },1000);
 
