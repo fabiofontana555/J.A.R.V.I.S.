@@ -69,6 +69,8 @@ li[draggable=true]{cursor:grab}
 .txt{white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.4em}
 dialog{background:#141f5c;color:var(--text);border:1px solid var(--o);max-width:440px;width:92vw;max-height:88vh;overflow-y:auto;padding:16px;font:inherit}
 dialog::backdrop{background:#000c}
+@keyframes remblink{0%,100%{box-shadow:0 0 8px var(--o)}50%{box-shadow:0 0 30px var(--o),0 0 60px #ff8a1f66}}
+#remdlg{text-align:center;animation:remblink 1.4s ease-in-out infinite;max-width:420px}
 .row{display:flex;flex-direction:column;gap:3px;margin-bottom:9px}.row label{color:var(--dim);font-size:14px}
 .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 </style>
@@ -90,7 +92,6 @@ dialog::backdrop{background:#000c}
 
 <div class="pg on" id="home">
   <section class="card" id="sj">
-    <div id="remind" role="status" style="display:none;width:100%;border:1px solid var(--o);background:#182469e6;padding:10px 12px;box-shadow:0 0 14px #ff8a1f55"></div>
     <div id="today-header">--:--</div>
     <canvas id="cv" width="600" height="600" aria-hidden="true"></canvas>
     <div id="status"></div>
@@ -179,7 +180,8 @@ dialog::backdrop{background:#000c}
   <p class="hint">Per Sprache: „Gewohnheit Laufen am Mittwoch“.</p>
 </section></div>
 
-<dialog id="dlg"><h2>Einstellungen <span style="font-size:11px;letter-spacing:0;color:var(--dim)">Version 09.12.26-c</span></h2><div id="fields"></div><div class="btns"><button class="go" id="ok" type="button">Fertig</button></div></dialog>
+<dialog id="remdlg" aria-live="assertive"></dialog>
+<dialog id="dlg"><h2>Einstellungen <span style="font-size:11px;letter-spacing:0;color:var(--dim)">Version 09.12.26-d</span></h2><div id="fields"></div><div class="btns"><button class="go" id="ok" type="button">Fertig</button></div></dialog>
 
 <script>
 (function(){
@@ -459,25 +461,24 @@ function renderNotes(){
 /* Erinnerung: Termine aus dem Monatsplan, die MORGEN stattfinden, erscheinen oben auf der Startseite */
 function remDismissed(){try{var o=JSON.parse(lget("jarvis-remind")||"{}");return o.d===new Date().toDateString()?(o.k||[]):[];}catch(e){return [];}}
 function renderRemind(){
-  var box=$("remind");if(!box)return;
-  box.innerHTML="";
+  var dlg=$("remdlg");if(!dlg||dlg.open||$("dlg").open)return;
   var t0=new Date();t0.setHours(0,0,0,0);
   var a=t0.getTime()+864e5,b=a+864e5,dis=remDismissed();
   var list=S.events.filter(function(e){return e.target>=a&&e.target<b&&dis.indexOf(e.id)<0;}).sort(function(x,y){return x.target-y.target;});
-  if(!list.length){box.style.display="none";return;}
-  box.style.display="block";
-  var h=mk("div","🔔 Morgen, "+new Date(a).toLocaleDateString("de-DE",{day:"numeric",month:"long"}));
-  h.style.cssText="color:var(--o);font-weight:700;letter-spacing:.06em;margin-bottom:4px";
-  box.appendChild(h);
+  if(!list.length)return;
+  dlg.innerHTML="";
+  dlg.appendChild(mk("h2","🔔 Erinnerung"));
+  var hd=mk("div","Morgen, "+new Date(a).toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"}));
+  hd.style.cssText="color:var(--o);font-weight:700;font-size:20px;margin-bottom:8px";dlg.appendChild(hd);
   list.forEach(function(e){
-    var row=mk("div"),d=new Date(e.target);
-    row.style.cssText="display:flex;align-items:center;gap:8px;padding:3px 0";
-    var tx=mk("span",e.name+(e.allDay?"":" ("+p2(d.getHours())+":"+p2(d.getMinutes())+" Uhr)"));
-    tx.style.cssText="flex:1;min-width:0;overflow-wrap:anywhere";
-    var ok=mk("button","OK","go");ok.style.padding="2px 10px";
-    ok.onclick=function(){lset("jarvis-remind",JSON.stringify({d:new Date().toDateString(),k:remDismissed().concat([e.id])}));renderRemind();};
-    row.appendChild(tx);row.appendChild(ok);box.appendChild(row);
+    var d=new Date(e.target),r=mk("div",e.name+(e.allDay?"":" (um "+p2(d.getHours())+":"+p2(d.getMinutes())+" Uhr)"));
+    r.style.cssText="font-size:19px;padding:4px 0;overflow-wrap:anywhere";dlg.appendChild(r);
   });
+  var bt=mk("div",null,"btns");bt.style.justifyContent="center";
+  var ok=mk("button","OK","go");ok.onclick=function(){dlg.close();};bt.appendChild(ok);dlg.appendChild(bt);
+  /* egal wie geschlossen (OK/Esc): heute nicht nochmal zeigen */
+  dlg.onclose=function(){lset("jarvis-remind",JSON.stringify({d:new Date().toDateString(),k:remDismissed().concat(list.map(function(e){return e.id;}))}));};
+  try{dlg.showModal();}catch(e){}
 }
 function render(){
   ensureIds();
@@ -781,7 +782,7 @@ function autoBrief(){
   var d=new Date(),ts=d.toDateString();
   if(!S.cfg.auto||S.lastBrief===ts||d.getHours()<S.cfg.autoh)return;
   S.lastBrief=ts;save();
-  var t="Guten Morgen, "+S.cfg.name+". Lagebericht. "+reportText().replace(/\n/g," ");
+  var t=tod()+", "+S.cfg.name+". Lagebericht. "+reportText().replace(/\n/g," ");
   log(t,"ai");pendingSpeak=t;stopSpeak();enqueue(t,true);
 }
 
@@ -1432,16 +1433,17 @@ setInterval(function(){
   if(purgeEvents()&&editEv<0)render();
   if(tc%30===0&&editEv<0)renderEv();
   if(tc%30===0)renderRemind();
-  autoBrief();
 },1000);
 
 setState("off",idleText());
 purgeDone();
 render();
-autoBrief();
+/* Lagebericht: einmal pro Tag, beim ersten ÖFFNEN der App ab der eingestellten Uhrzeit (nie durch die Uhr im Hintergrund).
+   Vorher kurz den Sync abwarten, damit die Daten vom anderen Gerät schon drin sind. */
+function openBrief(){Promise.race([Promise.resolve(syncNow()),new Promise(function(r){setTimeout(r,2500);})]).then(function(){autoBrief();});}
 setInterval(function(){if(!document.hidden)syncNow();},30000);
-document.addEventListener("visibilitychange",function(){if(!document.hidden)syncNow();});
-syncNow();
+document.addEventListener("visibilitychange",function(){if(!document.hidden){syncNow();openBrief();}});
+openBrief();
 })();
 </script>
 </body>
