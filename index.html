@@ -181,7 +181,7 @@ dialog::backdrop{background:#000c}
 </section></div>
 
 <dialog id="remdlg" aria-live="assertive"></dialog>
-<dialog id="dlg"><h2>Einstellungen <span style="font-size:11px;letter-spacing:0;color:var(--dim)">Version 09.12.26-d</span></h2><div id="fields"></div><div class="btns"><button class="go" id="ok" type="button">Fertig</button></div></dialog>
+<dialog id="dlg"><h2>Einstellungen <span style="font-size:11px;letter-spacing:0;color:var(--dim)">Version 10.12.26-e</span></h2><div id="fields"></div><div class="btns"><button class="go" id="ok" type="button">Fertig</button></div></dialog>
 
 <script>
 (function(){
@@ -348,6 +348,7 @@ function addWeek(i,text,time,hab,pos){
   if(hab){var nh={name:text,day:DAYS[i],time:time||"",id:uid()};S.habits.push(nh);nk="h|"+nh.id;}
   else{var ne0={t:text,time:time||"",done:false,id:uid()};S.week[i].push(ne0);sortDay(i);nk="e|"+ne0.id;}
   if(pos)placeItem(i,nk,pos);
+  ctxSet({kind:"W",day:i,items:[text+(time?" um "+time+" Uhr":"")]});
   openD[i]=true;save();render();
 }
 function moveEntry(from,j,to){
@@ -622,7 +623,7 @@ async function pump(){
   if(g!==spk.gen)return;
   spk.busy=false;spk.endAt=Date.now();pump();
 }
-function say(txt,o){o=o||{};if(!o.nolog)log(txt,"ai");stopSpeak();enqueue(txt,o.dev);}
+function say(txt,o){if(SAYQ){SAYQ.push(txt);return;}o=o||{};if(!o.nolog)log(txt,"ai");stopSpeak();enqueue(txt,o.dev);}
 $("cv").onclick=function(){stopSpeak();setState("off",idleText());micResume();};
 
 /* ---------- Spracherkennung ---------- */
@@ -901,7 +902,7 @@ function removeIntent(q,tg,t0){
 function dayItems(di,d){
   var items=[],ws=new Date(wk0()).getTime(),inWeek=d.getTime()>=ws&&d.getTime()<ws+7*864e5;
   S.habits.forEach(function(h){if(!h.day||h.day===DAYS[di])items.push({time:h.time||"",text:h.name});});
-  if(inWeek)S.week[di].forEach(function(e){if(!e.done)items.push({time:e.time||"",text:e.t});});
+  S.week[di].forEach(function(e){if(!e.done)items.push({time:e.time||"",text:e.t});});
   items.sort(function(a,b){return a.time&&b.time?(a.time<b.time?-1:a.time>b.time?1:0):a.time?-1:b.time?1:0;});
   var c=d.getTime();
   S.events.filter(function(e){return e.target>=c&&e.target<c+864e5;}).forEach(function(e){items.push({time:e.allDay?"":p2(new Date(e.target).getHours())+":"+p2(new Date(e.target).getMinutes()),text:e.name});});
@@ -913,7 +914,8 @@ function readDay(wi,rel){
   if(rel){d.setDate(d.getDate()+(rel==="heute"?0:rel==="morgen"?1:2));di=(d.getDay()+6)%7;label=rel==="heute"?"Heute":rel==="morgen"?"Morgen":"Übermorgen";}
   else{di=wi;var diff=(di-td+7)%7;d.setDate(d.getDate()+diff);label=diff===0?"Heute":"Am "+DAYS[di];}
   var it=dayItems(di,d);
-  say(it.length?label+" steht an: "+it.join(", ")+".":label+" ist nichts eingetragen, "+N+".");
+  var raw=dayRaw(di,d);ctxSet({kind:"W",day:di,date:d.getTime(),items:raw});pendSet({type:"addWeek",day:di});
+  say(it.length?label+" steht an: "+it.join(", ")+". Soll ich noch was hinzufügen?":label+" hast du nichts vor. Soll ich was eintragen?");
 }
 function readWeek(){
   var N=S.cfg.name,now=new Date(),td=(now.getDay()+6)%7,out=[];
@@ -981,7 +983,7 @@ function localIntent(t,lc){
   /* Vorlesen: "was steht auf der To-Do-Liste" */
   if(tg&&/^(?:was|welche|zeig|lies|sag|wie|ist|sind|habe|hab|gibt|steht|stehen|kannst)\b/.test(q)){
     if(tg==="W"){doReport();return true;}
-    if(tg==="T"){var ot=S.todos.filter(function(x){return !x.done;}).map(function(x){return x.t;});say(ot.length?"Auf deiner To-Do-Liste steht: "+ot.join(", ")+".":"Deine To-Do-Liste ist leer, "+N+".");return true;}
+    if(tg==="T"){var ot=S.todos.filter(function(x){return !x.done;}).map(function(x){return x.t;});ctxSet({kind:"T",items:ot});say(ot.length?"Auf deiner To-Do-Liste steht: "+ot.join(", ")+".":"Deine To-Do-Liste ist leer, "+N+".");return true;}
     if(tg==="M"){var ev=S.events.slice(0,5).map(function(e){return e.name+", "+evLeft(e);});say(ev.length?"Im Monatsplan steht: "+ev.join("; ")+".":"Im Monatsplan sind keine Termine, "+N+".");return true;}
     if(tg==="N"){say(S.notes.length?"In deinen Notizen steht: "+S.notes.slice(0,5).join(", ")+".":"Du hast keine Notizen, "+N+".");return true;}
   }
@@ -1014,16 +1016,17 @@ function localIntent(t,lc){
     return true;
   }
   if(tg==="M"){
-    var w=parseWhen(rest);if(w&&w.name)w.name=rc(w.name,t);
+    var w=parseWhen(normDates(rest));if(w&&w.name)w.name=rc(w.name,t);
     if(!w||!w.name){say("Zu welchem Datum, "+N+"? Sag zum Beispiel: Trage Zahnarzt am 3. Dezember um 14 Uhr in den Monatsplan ein.");return true;}
     S.events.push({name:cap(w.name),target:w.ts,allDay:!w.hasTime});save();render();
+    var dm0=new Date(w.ts);dm0.setHours(0,0,0,0);ctxSet({kind:"M",date:dm0.getTime(),day:-1,items:[cap(w.name)+(w.hasTime?" um "+p2(new Date(w.ts).getHours())+":"+p2(new Date(w.ts).getMinutes())+" Uhr":"")]});
     var d2=new Date(w.ts);
     say(cap(w.name)+" ist am "+d2.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"})+(w.hasTime?" um "+d2.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+" Uhr":"")+" im Monatsplan eingetragen, "+N+".");
     return true;
   }
   var item=rc(cleanName(rest),t);
   if(!item){say("Was soll ich eintragen, "+N+"?");return true;}
-  if(tg==="T"){S.todos.push({t:cap(item),done:false});save();render();say(cap(item)+" steht jetzt auf deiner To-Do-Liste, "+N+".");return true;}
+  if(tg==="T"){S.todos.push({t:cap(item),done:false});ctxSet({kind:"T",items:[cap(item)]});save();render();say(cap(item)+" steht jetzt auf deiner To-Do-Liste, "+N+".");return true;}
   S.notes.push(cap(item));save();render();say("Notiz gespeichert, "+N+".");return true;
 }
 /* Timer: "stell einen Timer auf 10 Minuten", "Timer für zehn Minuten Pizza" */
@@ -1044,6 +1047,7 @@ function isQuestion(q){return /^(?:wer|wie|was|wo|wann|warum|wieso|weshalb|welch
 /* Im offenen Gespräch Nebengeräusche ignorieren: nur Absichtliches weiterverarbeiten */
 function intentional(lc){
   var q=lc.replace(/\bto[\s-]?do\b/g,"todo");
+  if(pendLive()||CMDRE.test(q)||/^(?:steht|stehen|habe ich|hab ich|liegt)\b/.test(q))return true;
   if(localCmdMatch(q))return true;
   if(/\b(?:verschieb\w*|verleg\w*|entfern\w*|lösch\w*)\b/.test(q))return true;
   return /(todo|wochenplan|wochenliste|monatsplan|monatsliste|kalender|notizblock|notizen|timer|wecker|stoppuhr|lagebericht|update)/.test(q)||/^(?:trag|trage|füge|fuege|schreib|schreibe|stell|stelle|setze|notiere|erinner|gewohnheit|notiz|aufgabe|termin|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b/.test(q)||isQuestion(q)||needsSearch(q)||S.cfg.cmds.some(function(c){return c.w&&q.indexOf(c.w)!==-1;});
@@ -1108,11 +1112,185 @@ var LOCAL_COMMANDS=[
 function localCmdMatch(lc){for(var i=0;i<LOCAL_COMMANDS.length;i++){var c=LOCAL_COMMANDS[i];if(typeof c.test==="function"?c.test(lc):c.test.test(lc))return true;}return false;}
 
 /* Lokale Befehlsweiche: gibt "GEMINI" zurück, wenn kein lokaler Befehl gegriffen hat */
+/* =====================================================================
+   DIALOG-SCHICHT (neu, alles lokal ohne Gemini): lockere Sätze, Rückfragen, Kontext
+   - "Trage am Montag … ein", "Schreib das am Dienstag hin" (auch ohne „Wochenplan“)
+   - "Habe ich am 15. was vor?" / "Steht was im Kalender?" = Monatsplan, mit Rückfrage
+   - "Was habe ich am Dienstag?" → nennt Einträge + fragt „Soll ich noch was hinzufügen?“
+   - "das" bezieht sich auf das, was Jarvis zuletzt genannt/eingetragen hat
+   Eigene Rückfragen ergänzen: pendSet({type:"…"}) + Antwort in answerPending().
+   ===================================================================== */
+var SAYQ=null;
+var ORDD={ersten:1,zweiten:2,dritten:3,vierten:4,fünften:5,sechsten:6,siebten:7,achten:8,neunten:9,zehnten:10,elften:11,zwölften:12,dreizehnten:13,vierzehnten:14,fünfzehnten:15,sechzehnten:16,siebzehnten:17,achtzehnten:18,neunzehnten:19,zwanzigsten:20,einundzwanzigsten:21,zweiundzwanzigsten:22,dreiundzwanzigsten:23,vierundzwanzigsten:24,fünfundzwanzigsten:25,sechsundzwanzigsten:26,siebenundzwanzigsten:27,achtundzwanzigsten:28,neunundzwanzigsten:29,dreißigsten:30,dreissigsten:30,einunddreißigsten:31};
+var CTX={pending:null,items:[],kind:"",day:-1,date:0,ts:0};
+function ctxSet(o){for(var k in o)CTX[k]=o[k];CTX.ts=Date.now();}
+function ctxFresh(){return Date.now()-CTX.ts<300000;}
+function pendSet(p){p.ts=Date.now();CTX.pending=p;}
+function pendLive(){return !!CTX.pending&&Date.now()-CTX.pending.ts<120000;}
+var YES=/^(?:ja bitte|ja gerne|ja klar|na klar|ja|jap|jo|jawohl|klar|gerne|gern|bitte|ok|okay|genau|sicher)\b[\s,.!]*/;
+var NOW=/^(?:nein|nee|nö|nope|nicht|lass gut sein|lass es|schon gut|passt schon|nichts|das war's|das wars)\b/;
+function fmtDay(ms){return new Date(ms).toLocaleDateString("de-DE",{day:"numeric",month:"long"});}
+function nextDayNum(n){var t0=new Date();t0.setHours(0,0,0,0);for(var k=0;k<14;k++){var d=new Date(t0.getFullYear(),t0.getMonth()+k,n);if(d.getDate()===n&&d.getTime()>=t0.getTime())return d;}return null;}
+/* "am 16." → "am 16. dezember" (nächster passender Monat); "am sechzehnten" → "am 16." */
+function normDates(s){
+  s=" "+s+" ";
+  s=s.replace(/ (?:am |den |zum )?([a-zäöüß]+) /g,function(a,w){return ORDD[w]?" am "+ORDD[w]+". ":a;});
+  s=s.replace(new RegExp(" (?:am |den |zum )?(\\d{1,2})\\.(?!\\d)(?= (?!(?:"+MON.join("|")+"|maerz)\\b))","g"),function(a,n){var d=nextDayNum(+n);return d?" am "+n+". "+MON[d.getMonth()]:a;});
+  return s.replace(/\s+/g," ").trim();
+}
+function dayRaw(di,d){
+  var items=[],ws=new Date(wk0()).getTime(),inWeek=d.getTime()>=ws&&d.getTime()<ws+7*864e5;
+  S.habits.forEach(function(h){if(!h.day||h.day===DAYS[di])items.push({time:h.time||"",text:h.name});});
+  S.week[di].forEach(function(e){if(!e.done)items.push({time:e.time||"",text:e.t});});
+  var c=d.getTime();
+  S.events.filter(function(e){return e.target>=c&&e.target<c+864e5;}).forEach(function(e){items.push({time:e.allDay?"":p2(new Date(e.target).getHours())+":"+p2(new Date(e.target).getMinutes()),text:e.name});});
+  return items.map(function(x){return x.text+(x.time?" um "+x.time+" Uhr":"");});
+}
+/* Monatsplan-Abfrage: "Habe ich am 15. was vor?", "Steht was am 15. im Kalender?" */
+function calendarQuery(t,q0){
+  var N=S.cfg.name,q=normDates(q0.replace(/[?!,]+/g," "));
+  if(!/^(?:was|welche|habe|hab|steht|stehen|ist|gibt|liegt|sind)\b/.test(q))return false;
+  if(new RegExp("\\b"+WD+"s?\\b").test(q)||/\b(heute|morgen|übermorgen)\b/.test(q))return false;
+  if(/wetter|nachricht|news|champions|bundesliga|spiel|\btodo\b|to-do|notiz|wochenplan/.test(q))return false;
+  var ym=q.match(/\b(19\d\d|20\d\d)\b/);if(ym&&+ym[1]<new Date().getFullYear())return false;
+  if(!(/\b(?:vor|drin|drauf|eingetragen|termine?|kalender|monatsplan|geplant|anliegt|los)\b/.test(q)||/^(?:habe|hab|steht|stehen)\b/.test(q)))return false;
+  var w=parseWhen(q);if(!w)return false;
+  var d=new Date(w.ts);d.setHours(0,0,0,0);var c=d.getTime();
+  var list=S.events.filter(function(e){return e.target>=c&&e.target<c+864e5;}).sort(function(x,y){return x.target-y.target;});
+  var names=list.map(function(e){var dd=new Date(e.target);return e.name+(e.allDay?"":" um "+p2(dd.getHours())+":"+p2(dd.getMinutes())+" Uhr");});
+  ctxSet({kind:"M",date:c,day:-1,items:names});
+  if(!list.length){pendSet({type:"addEvent",date:c});say("Nein, am "+fmtDay(c)+" steht nichts drin. Soll ich was eintragen?");}
+  else say("Ja, am "+fmtDay(c)+" steht "+names.join(" und ")+" drin.");
+  return true;
+}
+/* Wochenplan-Abfrage: "Was habe ich am Dienstag?", "Steht was am Dienstag im Morgenplan drin?" */
+function dayQuery(t,q0){
+  var q=q0.replace(/\bto[\s-]?do\b/g,"todo").replace(/[?!,]+/g," ").replace(/\s+/g," ").trim();
+  if(!/^(?:was|welche|habe|hab|steht|stehen|ist|gibt|liegt)\b/.test(q))return false;
+  var tg=listTarget(q);if(tg&&tg!=="W")return false;
+  if(/wetter|nachricht|news|champions|bundesliga|spiel|feiertag|ferien|\b(?:tag|datum|uhr)\b|wievielte|wann|\bwer\b|wie viel|wieviel/.test(q))return false;
+  var wq=q.match(new RegExp("\\b"+WD+"s?\\b")),rl=q.match(/\b(heute|übermorgen|morgen)\b/);
+  if(!wq&&!rl)return false;
+  if(q.split(/\s+/).length>11)return false;
+  readDay(wq?DL.indexOf(wq[1]):null,rl?rl[1]:null);return true;
+}
+/* Lockere Eintrags-Sätze: ohne Listenwort, mit „das“, mit „hin/rein“, mit Kontext */
+var VERBS="trag|trage|füge|fuege|schreib|schreibe|notiere|speichere|packe|pack|setze";
+var CMDRE=new RegExp("^(?:(?:ja|dann|und|ok|okay|also|jarvis|bitte|gut|na|doch|mal)[,\\s]+)*(?:"+VERBS+")\\b");
+function stripEnds(s){
+  var W="ein|hinzu|rein|dazu|drauf|hin|bitte|das|dies|dieses|es|mir|mal|doch|noch|auch|und|dann|ja|auf|in|im|um|am|an|den|der|die|dem|zu|zum|zur|für|uhr|jeden|jede|gut|also|ok|okay|jarvis";
+  s=" "+s.replace(/\s+/g," ").trim()+" ";var pre=new RegExp("^ (?:"+W+") "),suf=new RegExp(" (?:"+W+") $"),b;
+  do{b=s;s=s.replace(pre," ").replace(suf," ");}while(s!==b);
+  return s.trim();
+}
+function composeEntry(kind,text,di,dateMs,orig){
+  var s,tx=rc(text,orig);
+  if(kind==="W"){if(!new RegExp("\\b"+WD+"s?\\b|\\b(?:heute|morgen|übermorgen)\\b","i").test(tx))tx+=" am "+DAYS[di];s="trage "+tx+" in den wochenplan ein";}
+  else if(kind==="M"){if(!/\b\d{1,2}\.\s?(?:\d{1,2}\.|[a-zäöü]{3,})/i.test(tx)&&dateMs){var dd=new Date(dateMs);tx+=" am "+dd.getDate()+". "+MON[dd.getMonth()];}s="trage "+tx+" in den monatsplan ein";}
+  else if(kind==="T")s="schreibe "+tx+" auf die todo liste";
+  else s="notiz "+tx;
+  return localIntent(s,s.toLowerCase());
+}
+var KINDNAME={W:"den Wochenplan",M:"den Monatsplan",T:"die To-Do-Liste",N:"die Notizen"};
+function looseEntry(t,lc){
+  var N=S.cfg.name,q0=lc.replace(/[,!?]+/g," ").replace(/\bto[\s-]?do\b/g,"todo").replace(/\s+/g," ").trim();
+  if(!CMDRE.test(q0))return false;
+  if(/\b(?:verschieb\w*|verleg\w*|entfern\w*|lösch\w*|streich\w*|timer|wecker|stoppuhr)\b/.test(q0))return false;
+  if(/\b(?:platz|position|nach oben|ganz oben|ganz unten|nach unten|am ende)\b/.test(q0))return false;
+  if(/\b(?:nachricht|mail|brief|gedicht|geschichte|artikel|aufsatz|code|programm)\b/.test(q0))return false;
+  var q=normDates(q0),normChanged=(q!==q0);
+  var tg=listTarget(q);
+  var wd=q.match(new RegExp("\\b"+WD+"s?\\b")),rel=q.match(/\b(heute|übermorgen|morgen)\b/);
+  var hasDate=new RegExp("\\b\\d{1,2}\\. (?:"+MON.join("|")+")\\b").test(q)||/\b\d{1,2}\.\d{1,2}\./.test(q);
+  var ctxOk=ctxFresh()&&CTX.kind;
+  var kind=tg||((wd||rel)?"W":hasDate?"M":(ctxOk?CTX.kind:null));
+  /* Inhalt: Verb, Listenwort, Wochentag/Datum/Uhrzeit abziehen */
+  var body=q.replace(new RegExp("^(?:(?:ja|dann|und|ok|okay|also|jarvis|bitte|gut|na|doch|mal)[,\\s]+)*(?:"+VERBS+")\\b")," ").replace(TPH," ");
+  body=" "+body.replace(/\s+/g," ").trim()+" ";
+  var pm=false;while(/ (?:hin|rein|drauf|dazu|ein|hinzu|bitte) $/.test(body)){body=body.replace(/ (?:hin|rein|drauf|dazu|ein|hinzu|bitte) $/," ");pm=true;}
+  var core=body
+    .replace(new RegExp(" (?:(?:am|jeden|jede|für|den|nächsten) )?"+WD+"s? ","g")," ")
+    .replace(/ (?:für )?(?:heute|übermorgen|morgen) /g," ")
+    .replace(new RegExp(" (?:(?:am|den|bis|zum) )?\\d{1,2}\\. (?:"+MON.join("|")+")(?: \\d{4})? ","g")," ")
+    .replace(/ (?:(?:am|den|bis|zum) )?\d{1,2}\.\d{1,2}\.(?:\d{2,4})? /g," ")
+    .replace(/ (?:um |ab |gegen )?\d{1,2}(?:[:.]\d{2})? uhr(?: \d{2})? /g," ").replace(/ um \d{1,2}:\d{2} /g," ");
+  core=stripEnds(core);
+  var pron=/\b(?:das|dies|dieses|es)\b/.test(body),placeholder=!core;
+  var intervene=placeholder||kind===null||pm||normChanged||(!tg&&!wd&&!rel&&!hasDate);
+  if(!intervene)return false;
+  var today=(new Date().getDay()+6)%7,di=wd?DL.indexOf(wd[1]):rel?(function(){var d=new Date();d.setDate(d.getDate()+(rel[1]==="heute"?0:rel[1]==="morgen"?1:2));return (d.getDay()+6)%7;})():(ctxOk&&CTX.kind==="W"&&CTX.day>=0?CTX.day:today);
+  var dateMs=(ctxOk&&CTX.kind==="M"&&CTX.date)?CTX.date:0;
+  var bodyTxt=body.trim();while(/^(?:noch|auch|dann|ja|und|also|bitte|mal|doch)\s/.test(bodyTxt))bodyTxt=bodyTxt.replace(/^(?:noch|auch|dann|ja|und|also|bitte|mal|doch)\s+/,"");
+  if(placeholder){
+    var items=(pron&&ctxFresh())?CTX.items.slice():[];
+    if(!items.length){
+      if(kind==="W"){pendSet({type:"addWeek",day:di});say("Was soll ich am "+DAYS[di]+" eintragen?");}
+      else if(kind==="M"){var dm=dateMs;if(hasDate){var w=parseWhen(q);if(w){var d0=new Date(w.ts);d0.setHours(0,0,0,0);dm=d0.getTime();}}if(dm){pendSet({type:"addEvent",date:dm});say("Was soll ich am "+fmtDay(dm)+" eintragen?");}else say("Zu welchem Datum, "+N+"?");}
+      else if(kind==="T"){pendSet({type:"addTodo"});say("Was soll ich auf die To-Do-Liste schreiben?");}
+      else say("Was soll ich eintragen, "+N+"? Sag zum Beispiel: Trage Zahnarzt am Dienstag ein.");
+      return true;
+    }
+    if(kind===null){pendSet({type:"askWhere",items:items});say("Wohin damit, "+N+"? Sag Wochenplan mit Tag, To-Do-Liste oder Monatsplan.");return true;}
+    if(items.length===1){var extra=bodyTxt.replace(/\b(?:das|dies|dieses|es)\b/g," ").replace(/\s+/g," ").trim();return composeEntry(kind,(items[0]+" "+extra).trim(),di,dateMs,t)||true;}
+    SAYQ=[];var okc=0;items.forEach(function(it){if(composeEntry(kind,it,di,dateMs,t))okc++;});SAYQ=null;
+    say(okc+" Punkte sind jetzt in "+KINDNAME[kind]+", "+N+".");return true;
+  }
+  if(kind===null){pendSet({type:"askWhere",items:[rc(bodyTxt,t)]});say("Wohin damit, "+N+"? Sag Wochenplan mit Tag, To-Do-Liste oder Monatsplan.");return true;}
+  return composeEntry(kind,bodyTxt,di,dateMs,t)||true;
+}
+/* Antwort auf eine offene Rückfrage */
+function answerPending(P,t){
+  var N=S.cfg.name;
+  var tr=t.replace(/^(?:ja bitte|ja gerne|ja klar|na klar|ja|jap|jo|klar|gerne|gern|bitte|ok|okay|genau|sicher)[\s,.!]*/i,"").trim(),lr=tr.toLowerCase().replace(/[.!?]+$/,"");
+  if(!lr)return false;
+  if(isQuestion(lr)||/\b(?:timer|wecker|lagebericht|update|verschieb\w*|verleg\w*|entfern\w*|lösch\w*|stopp)\b/.test(lr))return false;
+  if(P.type==="askWhere"){
+    var a=normDates(lr.replace(/\bto[\s-]?do\b/g,"todo")),tg=listTarget(a);
+    var wd=a.match(new RegExp("\\b"+WD+"s?\\b")),rel=a.match(/\b(heute|übermorgen|morgen)\b/),hd=new RegExp("\\b\\d{1,2}\\. (?:"+MON.join("|")+")\\b").test(a);
+    if(!tg&&!wd&&!rel&&!hd)return false;
+    var kind=tg||((wd||rel)?"W":"M");CTX.pending=null;
+    var today=(new Date().getDay()+6)%7,di=wd?DL.indexOf(wd[1]):today;
+    if(rel){var d=new Date();d.setDate(d.getDate()+(rel[1]==="heute"?0:rel[1]==="morgen"?1:2));di=(d.getDay()+6)%7;}
+    var extra=a.replace(TPH," ").replace(new RegExp("\\b"+WD+"s?\\b","g")," ").replace(/\b(heute|übermorgen|morgen|am|den|für|in|auf)\b/g," ").replace(/\s+/g," ").trim();
+    var hasD=hd,dm=0;if(hd){var w=parseWhen(a);if(w){var d0=new Date(w.ts);d0.setHours(0,0,0,0);dm=d0.getTime();}}
+    var items=P.items.slice();
+    if(items.length===1){var txt=items[0]+(kind==="M"&&hasD?" "+a.match(new RegExp("\\d{1,2}\\. (?:"+MON.join("|")+")(?: \\d{4})?"))[0]:"");return composeEntry(kind,txt,di,dm,t)||true;}
+    SAYQ=[];var okc=0;items.forEach(function(it){if(composeEntry(kind,it,di,dm,t))okc++;});SAYQ=null;
+    say(okc+" Punkte sind jetzt in "+KINDNAME[kind]+", "+N+".");return true;
+  }
+  /* addWeek / addEvent / addTodo: Inhalt für den bekannten Tag/Termin */
+  ctxSet({kind:P.type==="addWeek"?"W":P.type==="addEvent"?"M":"T",day:P.day===undefined?-1:P.day,date:P.date||0});
+  var s2=CMDRE.test(lr)?tr:"trage "+tr+" ein";
+  CTX.pending=null;
+  return looseEntry(s2,s2.toLowerCase());
+}
+function dialogLayer(t,lc){
+  var N=S.cfg.name,q=lc.replace(/[.!?,]+$/,"").trim();
+  if(pendLive()){
+    var P=CTX.pending;
+    if(NOW.test(q)&&q.split(/\s+/).length<=5){CTX.pending=null;say("Okay, "+N+".");return true;}
+    var rest=q.replace(YES,"").trim();
+    if(YES.test(q)&&!rest){
+      if(P.type==="addWeek")say("Was soll ich am "+DAYS[P.day]+" eintragen?");
+      else if(P.type==="addEvent")say("Was soll ich am "+fmtDay(P.date)+" eintragen?");
+      else if(P.type==="addTodo")say("Was soll ich auf die To-Do-Liste schreiben?");
+      else say("Wohin damit, "+N+"? Sag Wochenplan mit Tag, To-Do-Liste oder Monatsplan.");
+      P.ts=Date.now();return true;
+    }
+    if(answerPending(P,t))return true;
+  }
+  if(calendarQuery(t,q))return true;
+  if(dayQuery(t,q))return true;
+  if(looseEntry(t,lc))return true;
+  return false;
+}
 async function localRouter(raw){
   var t=raw.trim(),lc=t.toLowerCase(),m,N=S.cfg.name;
   log(t,"me");
+  lc=lc.replace(/\b(?:morgenplan|tagesplan|tagesliste|tagesübersicht)\b/g,"wochenplan");t=t.replace(/\b(?:morgenplan|tagesplan|tagesliste|tagesübersicht)\b/gi,"Wochenplan");
   if(/^(?:jarvis[,\s]+)?(?:stopp|stop|halt|abbrechen)\s*[.!]?$/.test(lc)){stopSpeak();setState("off",idleText());micResume();return;}
   for(var ci=0;ci<S.cfg.cmds.length;ci++){var c=S.cfg.cmds[ci];if(c.w&&lc.indexOf(c.w)!==-1)return runCmd(c);}
+  if(dialogLayer(t,lc))return;
   for(var li2=0;li2<LOCAL_COMMANDS.length;li2++){var lcmd=LOCAL_COMMANDS[li2],mm=(typeof lcmd.test==="function")?lcmd.test(lc):lc.match(lcmd.test);if(mm&&lcmd.run(t,lc,mm)!==false)return;}
   if(/update/.test(lc))return runUpdate({speak:true,log:true});
   if(/lagebericht/.test(lc))return doReport();
